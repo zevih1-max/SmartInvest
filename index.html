@@ -79,6 +79,26 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 </section>
 </main>
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
+<script>
+(function(){
+ function showSmartInvestError(message,source,line,col){
+  try{
+   let box=document.getElementById('si-diagnostic');
+   if(!box){
+    box=document.createElement('div');box.id='si-diagnostic';
+    box.style.cssText='position:relative;margin:12px 14px;padding:14px;border:2px solid #ff7185;border-radius:12px;background:#3a1c2a;color:#fff;font:13px/1.6 system-ui;direction:rtl;white-space:pre-wrap;overflow-wrap:anywhere;z-index:9999';
+    const main=document.querySelector('main');if(main)main.insertBefore(box,main.firstChild);else document.body.insertBefore(box,document.body.firstChild);
+   }
+   box.textContent='שגיאה באתחול SmartInvest: '+message+(source?'\nקובץ: '+source:'')+(line?'\nשורה: '+line+':'+(col||0):'')+'\nשלח לי צילום מסך של ההודעה הזו.';
+  }catch(e){}
+ }
+ window.addEventListener('error',function(e){showSmartInvestError(e.message||'שגיאת JavaScript',e.filename,e.lineno,e.colno);});
+ window.addEventListener('unhandledrejection',function(e){const r=e.reason;showSmartInvestError(r&&r.stack?r.stack:String(r||'Promise rejected'));});
+ window.addEventListener('DOMContentLoaded',function(){
+  if(!document.getElementById('watchlist'))showSmartInvestError('לא נמצא רכיב רשימת המעקב');
+ });
+})();
+</script>
 <script> 
 const DEFAULTS=['AMZN','MSFT','LLY','NVO','TEVA','NVDA','SMMT','PCVX'];
 function readStoredArray(name,fallback){try{const value=JSON.parse(localStorage.getItem(name)||'null');return Array.isArray(value)?value:fallback;}catch(e){return fallback;}}
