@@ -255,7 +255,8 @@ async function loadNews(){
   }catch(e){return {label:item.label,error:(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'שגיאת רשת / CORS')};}
  }));
  const all=results.flatMap(x=>x.items||[]);
- const seen=new Set(),items=all.filter(a=>{const k=a.url||a.id;if(!a.headline||!a.url||seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>(b.datetime||0)-(a.datetime||0)).slice(0,15);
+ const nowSec=Math.floor(Date.now()/1000),cutoff=nowSec-7*86400;
+ const seen=new Set(),items=all.filter(a=>{const ts=Number(a.datetime);if(!a.headline||!a.url||!Number.isFinite(ts)||ts<cutoff||ts>nowSec+86400)return false;const k=a.url||a.id;if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>Number(b.datetime)-Number(a.datetime)).slice(0,15);
  if(items.length){
   box.innerHTML=items.map((a,i)=>{
    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
