@@ -303,52 +303,78 @@ let eventCache=[];
 function renderEvents(){
  const filter=$('eventFilter').value;
  const items=eventCache.filter(x=>filter==='all'||x.category===filter);
- $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain">'+esc(x.explanation)+'</div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים בקטגוריה הזו בתוצאות הסריקה האחרונה.</div>';
+ $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain">'+esc(x.explanation)+'</div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים מתוזמנים ב-48 השעות הקרובות.</div>';
+}
+function upcomingEventDate(text, now, horizon){
+ const t=String(text||'').toLowerCase();
+ const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ const candidates=[];
+ if(/\btoday\b|היום/.test(t))candidates.push(new Date(now.getFullYear(),now.getMonth(),now.getDate(),12));
+ if(/\btomorrow\b|מחר/.test(t))candidates.push(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,12));
+ if(/\bin two days\b|בעוד יומיים/.test(t))candidates.push(new Date(now.getFullYear(),now.getMonth(),now.getDate()+2,12));
+ for(const m of t.matchAll(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/g))candidates.push(new Date(+m[1],+m[2]-1,+m[3],12));
+ for(const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/g))candidates.push(new Date(+m[3],+m[1]-1,+m[2],12));
+ const months='january february march april may june july august september october november december'.split(' ');
+ const shortMonths='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+ const re=/\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/gi;
+ for(const m of t.matchAll(re)){
+  const name=m[1].replace('.','').toLowerCase(),mi=months.indexOf(name)>=0?months.indexOf(name):shortMonths.indexOf(name);
+  candidates.push(new Date(m[3]?+m[3]:now.getFullYear(),mi,+m[2],12));
+ }
+ for(const d of candidates)if(!Number.isNaN(d.getTime())&&d>=dayStart&&d<=horizon)return d;
+ return null;
 }
 async function scanEvents(){
  const btn=$('scanEvents'),box=$('eventList');btn.disabled=true;btn.textContent='סורק…';
- box.innerHTML='<div class="empty">בודק פרסומי ניסויים וחדשות חריגות…</div>';$('eventStatus').textContent='אוסף מידע מ-ClinicalTrials.gov ומ-Finnhub אם מפתח שמור במכשיר.';
- const now=new Date(),from=new Date(now.getTime()-30*86400000).toISOString().slice(0,10),to=now.toISOString().slice(0,10);
- const ctUrls=[
-  'https://clinicaltrials.gov/api/v2/studies?format=json&pageSize=100&sort=StudyFirstPostDate:desc&filter.advanced='+encodeURIComponent('AREA[StudyFirstPostDate]RANGE['+from+','+to+']'),
-  'https://clinicaltrials.gov/api/v2/studies?format=json&pageSize=100&sort=ResultsFirstPostDate:desc&filter.advanced='+encodeURIComponent('AREA[ResultsFirstPostDate]RANGE['+from+','+to+']')
- ];
- const tasks=ctUrls.map(async url=>{try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();return {type:'trials',items:j.studies||[]};}catch(e){return {type:'trials',error:String(e)};}});
+ box.innerHTML='<div class="empty">מחפש אירועים מתוכננים ל-48 השעות הקרובות…</div>';
+ $('eventStatus').textContent='מוצגים רק אירועים עם תאריך עתידי ברור. כתבות ישנות ללא מועד קרוב לא יוצגו.';
+ const now=new Date(),horizon=new Date(now.getTime()+48*60*60*1000);
+ const from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10),to=horizon.toISOString().slice(0,10);
+ const fields=['StartDate','PrimaryCompletionDate','CompletionDate'];
+ const pending=fields.map(async field=>{
+  const filter='AREA['+field+']RANGE['+from+','+to+']';
+  const url='https://clinicaltrials.gov/api/v2/studies?format=json&pageSize=100&sort='+field+':asc&filter.advanced='+encodeURIComponent(filter);
+  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();return {type:'trials',field,items:j.studies||[]};}
+  catch(e){return {type:'trials',field,error:String(e)};}
+ });
  if(key()){
-  const datesFrom=from,datesTo=to,syms=[...new Set(symbols)].slice(0,8);
+  const syms=[...new Set(symbols)].slice(0,8);
   const urls=[
    {label:'חדשות שוק',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(key())},
    {label:'עסקאות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(key())},
-   ...syms.map(symbol=>({label:symbol,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(symbol)+'&from='+datesFrom+'&to='+datesTo+'&token='+encodeURIComponent(key()),symbol}))
+   ...syms.map(symbol=>({label:symbol,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(symbol)+'&from='+from+'&to='+new Date(now.getTime()).toISOString().slice(0,10)+'&token='+encodeURIComponent(key()),symbol}))
   ];
-  tasks.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
+  pending.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
  }
- const results=await Promise.all(tasks),seen=new Set(),events=[];
+ const results=await Promise.all(pending),seen=new Set(),events=[];
  for(const result of results){
-  for(const study of result.items||[]){
-   if(result.type==='trials'){
-    const p=study.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},design=p.designModule||{},res=study.hasResults===true||!!p.resultsSection;
-    const n=id.nctId||'';if(!n)continue;
-    const title=id.briefTitle||'ניסוי רפואי';
-    const date=res?(st.resultsFirstPostDateStruct?.date||st.studyFirstPostDateStruct?.date||''):(st.studyFirstPostDateStruct?.date||'');
-    const status=st.overallStatus||'סטטוס לא צוין',phase=(design.phases||[]).join(', ')||'שלב לא צוין';
-    const keyId='ct:'+n;if(seen.has(keyId))continue;seen.add(keyId);
-    events.push({category:'clinical',categoryLabel:res?'תוצאות ניסוי זמינות':'ניסוי רפואי חדש/מעודכן',impact:res?'גבוה':'בינוני',impactText:res?'יש תוצאות במאגר; יש לקרוא את מדדי היעילות והבטיחות לפני הסקת מסקנות.':'עצם רישום או עדכון הניסוי אינו מעיד על הצלחה.',title,source:'ClinicalTrials.gov',date:st.studyFirstPostDateStruct?.date||'',symbol:'',url:'https://clinicaltrials.gov/study/'+encodeURIComponent(n),explanation:'סטטוס: '+status+'. שלב: '+phase+'. '+(res?'המאגר מציין שקיימות תוצאות שפורסמו.':'נמצא רישום חדש בתקופת הסריקה.')});
+  if(result.type==='trials'){
+   for(const study of result.items||[]){
+    const p=study.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},design=p.designModule||{},n=id.nctId||'';
+    if(!n)continue;
+    const dateField=result.field==='StartDate'?'studyStartDateStruct':result.field==='PrimaryCompletionDate'?'primaryCompletionDateStruct':'completionDateStruct';
+    const rawDate=st[dateField]?.date||'',eventDate=upcomingEventDate(rawDate,now,horizon);
+    if(!eventDate)continue;
+    const k='ct:'+n+':'+result.field;if(seen.has(k))continue;seen.add(k);
+    const milestone=result.field==='StartDate'?'תחילת ניסוי מתוכננת':result.field==='PrimaryCompletionDate'?'מועד השלמת שלב עיקרי מתוכנן':'מועד השלמת ניסוי מתוכנן';
+    events.push({sortDate:eventDate.getTime(),category:'clinical',categoryLabel:milestone,impact:'בינוני',impactText:'זהו מועד מתוכנן הרשום במאגר, והוא עשוי להשתנות. אין פירושו שתוצאות הניסוי יתפרסמו בתאריך זה.',title:id.briefTitle||'ניסוי רפואי',source:'ClinicalTrials.gov',date:eventDate.toLocaleDateString('he-IL'),symbol:'',url:'https://clinicaltrials.gov/study/'+encodeURIComponent(n),explanation:'מועד מתוכנן במאגר: '+milestone+'. סטטוס: '+(st.overallStatus||'לא צוין')+'. שלב: '+((design.phases||[]).join(', ')||'לא צוין')+'.'});
    }
-  }
-  if(result.type==='news'){
+  }else if(result.type==='news'){
    for(const a of result.items||[]){
-    const title=a.headline||'',summary=a.summary||'',cl=eventClassify(title+' '+summary);
+    const title=a.headline||'',summary=a.summary||'',combined=title+' '+summary,cl=eventClassify(combined);
     if(!title||!a.url||!cl.relevant)continue;
+    const published=Number(a.datetime||0);
+    if(!published||published<Math.floor((now.getTime()-7*86400000)/1000)||published>Math.floor((now.getTime()+86400000)/1000))continue;
+    const eventDate=upcomingEventDate(combined,now,horizon);if(!eventDate)continue;
     const k='url:'+a.url;if(seen.has(k))continue;seen.add(k);
-    events.push({category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||'Finnhub',date:a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'',symbol:result.symbol||a.related||'',url:a.url,explanation:summary||'זוהתה כותרת עם מילות מפתח שעשויות להצביע על אירוע משמעותי. יש לפתוח את המקור ולוודא את הפרטים.'});
+    events.push({sortDate:eventDate.getTime(),category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||'Finnhub',date:'מועד האירוע: '+eventDate.toLocaleDateString('he-IL'),symbol:result.symbol||a.related||'',url:a.url,explanation:summary||'נמצאה התייחסות למועד עתידי בכותרת או בתקציר. יש לוודא את השעה והפרטים במקור המקורי.'});
    }
   }
  }
- eventCache=events.sort((a,b)=>(b.impact==='גבוה'?1:0)-(a.impact==='גבוה'?1:0)).slice(0,70);
+ eventCache=events.sort((a,b)=>a.sortDate-b.sortDate).slice(0,70);
  renderEvents();
  const failed=results.filter(x=>x.error);
- $('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים רלוונטיים • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':'');
+ $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' אירועים ל-48 השעות הקרובות • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע אירועים מאומתים עם מועד ב-48 השעות הקרובות.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
  btn.disabled=false;btn.textContent='סרוק שוב ↻';
 }
 async function loadTrials(){
