@@ -43,7 +43,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 </section>
 <section id="news" class="section">
 <div class="heading"><h2>חדשות עסקיות</h2><button id="loadNews" class="secondary">טען חדשות</button></div>
-<p class="hint">מקור: GDELT. הכותרות נאספות מהרשת; יש לפתוח את המקור ולוודא את הפרטים לפני פעולה.</p>
+<p class="hint">מקור: Finnhub. חדשות שוק וחדשות לחברות שברשימת המעקב.</p>
 <div id="newsList"><div class="empty">לחץ על ״טען חדשות״ כדי לחפש פרסומים עדכניים.</div></div>
 </section>
 <section id="events" class="section">
@@ -58,7 +58,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <label for="apiKey">מפתח Finnhub</label><input id="apiKey" type="password" placeholder="הדבק כאן מפתח API חדש">
 <div class="actions"><button id="saveKey">שמור במכשיר</button><button id="clearKey" class="secondary">מחק מפתח</button></div><div class="status" id="keyStatus">לא הוגדר מפתח.</div></div>
 <div class="warning"><b>אבטחת חשבון:</b> המפתחות שנשלחו בעבר בשיחה נחשפו. מומלץ לבטל אותם ב-Finnhub ולהפיק מפתח חדש. אל תשלח אותו כאן בצ׳אט.</div>
-<div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub; רדאר מומנטום חי לעד 50 מניות נבחרות באמצעות WebSocket; חדשות דרך GDELT; חיפוש ניסויים דרך ClinicalTrials.gov. הרדאר פועל כשהאפליקציה פתוחה ואוסף נתונים מכאן ולהבא. אין עדיין סריקה של כל מניות נאסד״ק או התראות כשהאפליקציה סגורה.</p></div>
+<div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub; רדאר מומנטום חי לעד 50 מניות נבחרות באמצעות WebSocket; חדשות דרך Finnhub; חיפוש ניסויים דרך ClinicalTrials.gov. הרדאר פועל כשהאפליקציה פתוחה ואוסף נתונים מכאן ולהבא. אין עדיין סריקה של כל מניות נאסד״ק או התראות כשהאפליקציה סגורה.</p></div>
 </section>
 </main>
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
@@ -202,13 +202,14 @@ async function loadNews(){
  }
  const now=new Date(),to=now.toISOString().slice(0,10),from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10);
  const all=[],errors=[];
- async function getNews(url){
+ async function getNews(endpoint){
   try{
+   const url=endpoint+(endpoint.includes('?')?'&':'?')+'token='+encodeURIComponent(token);
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-   let r;try{r=await fetch(url,{headers:{'X-Finnhub-Token':token},cache:'no-store',signal:controller.signal});}finally{clearTimeout(timer);}
+   let r;try{r=await fetch(url,{cache:'no-store',signal:controller.signal});}finally{clearTimeout(timer);}
    if(!r.ok){errors.push(r.status===401?'מפתח לא תקין':r.status===403?'אין הרשאה למקור החדשות':r.status===429?'חריגה ממכסת הבקשות':'שגיאת שרת '+r.status);return;}
    const data=await r.json();if(Array.isArray(data))all.push(...data);
-  }catch(e){errors.push(e.name==='AbortError'?'פג זמן ההמתנה':'שגיאת חיבור ל-Finnhub');}
+  }catch(e){errors.push(e.name==='AbortError'?'פג זמן ההמתנה':'הדפדפן חסם או לא הצליח להתחבר ל-Finnhub (ייתכן CORS או רשת)');}
  }
  try{
   await getNews('https://finnhub.io/api/v1/news?category=general');
