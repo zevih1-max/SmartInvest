@@ -47,10 +47,18 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <div id="newsList"><div class="empty">לחץ על ״טען חדשות״ כדי לחפש פרסומים עדכניים.</div></div>
 </section>
 <section id="events" class="section">
-<div class="heading"><h2>ניסויים רפואיים ואירועים</h2><button id="loadTrials" class="secondary">חפש ניסויים</button></div>
-<p class="hint">מקור: ClinicalTrials.gov. רישום ניסוי אינו מעיד בהכרח על תוצאה חיובית או על מועד פרסום תוצאות.</p>
-<div id="trialList"><div class="empty">ניתן לחפש ניסויים רשומים לפי שם חברה או תרופה.</div></div>
-<div class="formrow"><input id="trialQuery" placeholder="למשל Eli Lilly או obesity"><button id="trialSearch">חפש</button></div>
+<div class="heading"><h2>ניסויים, פריצות דרך ואירועים חריגים</h2><button id="scanEvents" class="secondary">סרוק אירועים ↻</button></div>
+<p class="hint">איתור יזום של תוצאות ניסויים, עדכוני מחקר, הכרזות רפואיות, פיתוחים טכנולוגיים ועסקאות חריגות. המקורות והסיווג מוצגים בכל פריט.</p>
+<div class="warning">הסריקה משלבת ClinicalTrials.gov וחדשות Finnhub. היא אינה מכסה את כל החברות או כל ההודעות לעיתונות. דירוג החשיבות וההשפעה הוא סינון אוטומטי לפי מילות מפתח, לא תחזית מחיר ולא אימות עצמאי של תוכן הכתבה.</div>
+<div class="formrow" style="margin:10px 0">
+<select id="eventFilter"><option value="all">כל האירועים</option><option value="clinical">ניסויים ותוצאות רפואיות</option><option value="fda">FDA ותרופות</option><option value="tech">טכנולוגיה ו-AI</option><option value="business">עסקאות והסכמים</option></select>
+</div>
+<div id="eventStatus" class="status">לחץ על ״סרוק אירועים״ כדי לאתר התפתחויות חדשות.</div>
+<div id="eventList"><div class="empty">כאן יוצגו אירועים חריגים, עם הסבר בעברית וקישור למקור.</div></div>
+<div class="divider" style="height:1px;background:var(--line);margin:18px 0"></div>
+<div class="heading"><h2>חיפוש ניסוי ממוקד</h2><button id="loadTrials" class="secondary">חפש</button></div>
+<div class="formrow"><input id="trialQuery" placeholder="שם חברה, תרופה או תחום מחקר"><button id="trialSearch">חפש</button></div>
+<div id="trialList"><div class="empty">חפש ניסויים לפי חברה, תרופה או תחום.</div></div>
 </section>
 <section id="settings" class="section">
 <div class="heading"><h2>הגדרות וחיבור נתונים</h2></div>
@@ -58,7 +66,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <label for="apiKey">מפתח Finnhub</label><input id="apiKey" type="password" placeholder="הדבק כאן מפתח API חדש">
 <div class="actions"><button id="saveKey">שמור במכשיר</button><button id="clearKey" class="secondary">מחק מפתח</button></div><div class="status" id="keyStatus">לא הוגדר מפתח.</div></div>
 <div class="warning"><b>אבטחת חשבון:</b> המפתחות שנשלחו בעבר בשיחה נחשפו. מומלץ לבטל אותם ב-Finnhub ולהפיק מפתח חדש. אל תשלח אותו כאן בצ׳אט.</div>
-<div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub; רדאר מומנטום חי לעד 50 מניות נבחרות באמצעות WebSocket; חדשות דרך Finnhub; חיפוש ניסויים דרך ClinicalTrials.gov. הרדאר פועל כשהאפליקציה פתוחה ואוסף נתונים מכאן ולהבא. אין עדיין סריקה של כל מניות נאסד״ק או התראות כשהאפליקציה סגורה.</p></div>
+<div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub; רדאר מומנטום חי; חדשות; סריקת אירועים מ-ClinicalTrials.gov וחדשות Finnhub. הרדאר פועל כשהאפליקציה פתוחה ואוסף נתונים מכאן ולהבא. אין עדיין סריקה של כל מניות נאסד״ק או התראות כשהאפליקציה סגורה.</p></div>
 </section>
 </main>
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
@@ -71,7 +79,7 @@ const RADAR_UNIVERSE=['AAPL','NVDA','AMZN','MSFT','META','GOOGL','AVGO','TSLA','
 let radarSocket=null,radarSymbols=[],radarTrades=new Map(),radarLastRender=0,radarReconnectTimer=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let newsLoaded=false;
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();if(b.dataset.tab==='news'&&!newsLoaded)loadNews();}));
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();if(b.dataset.tab==='news'&&!newsLoaded)loadNews();if(b.dataset.tab==='events'&&!eventCache.length)scanEvents();}));
 function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();}
 function renderEmpty(){
  $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
@@ -236,18 +244,84 @@ async function loadNews(){
  btn.disabled=false;btn.textContent='רענן חדשות ↻';
 }
 
+function eventClassify(text){
+ const t=String(text||'').toLowerCase();
+ const clinical=/clinical trial|phase [123]|phase [i123]|topline|primary endpoint|efficacy|safety data|patient enrollment|study results|trial results|clinical data|randomized|biotech|biopharma|therapeutic|vaccine|drug candidate|trial/.test(t);
+ const fda=/fda |fda-|food and drug|approved|approval|clearance|regulatory|nda |bla |pdufa|fast track|breakthrough therapy|orphan drug/.test(t);
+ const tech=/artificial intelligence|\bai\b|semiconductor|chip|quantum|robotics|data center|model release|technology breakthrough|patent|software platform/.test(t);
+ const business=/acquisition|acquire|merger|partnership|collaboration|license agreement|licensing|contract|supply agreement|strategic deal|investment| миллиард|billion|million/.test(t);
+ let category=clinical?'clinical':fda?'fda':tech?'tech':business?'business':'other';
+ const negative=/failed|missed primary|did not meet|halted|terminated|suspended|safety concern|adverse|recall|rejected|complete response letter|layoff|downgrade/.test(t);
+ const positive=/met primary|positive topline|positive results|approved|approval|cleared|breakthrough|successful|demonstrated efficacy|first patient dosed|results support/.test(t);
+ const impact=(clinical||fda||/billion|acquisition|phase 3|phase iii|phase 2|phase ii|breakthrough|quantum|chip/.test(t))?'גבוה':'בינוני';
+ return {category,negative,positive,impact,relevant:category!=='other'};
+}
+function eventCategoryLabel(c){return ({clinical:'ניסוי ותוצאות רפואיות',fda:'FDA ותרופות',tech:'טכנולוגיה ופיתוח',business:'עסקה או הסכם',other:'חדשות כלליות'})[c]||'אירוע';}
+function eventImpactLabel(x){return x.negative?'אפשרות להשפעה שלילית':x.positive?'אפשרות להשפעה חיובית':'השפעה לא ברורה';}
+let eventCache=[];
+function renderEvents(){
+ const filter=$('eventFilter').value;
+ const items=eventCache.filter(x=>filter==='all'||x.category===filter);
+ $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain">'+esc(x.explanation)+'</div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים בקטגוריה הזו בתוצאות הסריקה האחרונה.</div>';
+}
+async function scanEvents(){
+ const btn=$('scanEvents'),box=$('eventList');btn.disabled=true;btn.textContent='סורק…';
+ box.innerHTML='<div class="empty">בודק פרסומי ניסויים וחדשות חריגות…</div>';$('eventStatus').textContent='אוסף מידע מ-ClinicalTrials.gov ומ-Finnhub אם מפתח שמור במכשיר.';
+ const now=new Date(),from=new Date(now.getTime()-30*86400000).toISOString().slice(0,10),to=now.toISOString().slice(0,10);
+ const ctUrls=[
+  'https://clinicaltrials.gov/api/v2/studies?format=json&pageSize=100&sort=StudyFirstPostDate:desc&filter.advanced='+encodeURIComponent('AREA[StudyFirstPostDate]RANGE['+from+','+to+']'),
+  'https://clinicaltrials.gov/api/v2/studies?format=json&pageSize=100&sort=ResultsFirstPostDate:desc&filter.advanced='+encodeURIComponent('AREA[ResultsFirstPostDate]RANGE['+from+','+to+']')
+ ];
+ const tasks=ctUrls.map(async url=>{try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();return {type:'trials',items:j.studies||[]};}catch(e){return {type:'trials',error:String(e)};}});
+ if(key()){
+  const datesFrom=from,datesTo=to,syms=[...new Set(symbols)].slice(0,8);
+  const urls=[
+   {label:'חדשות שוק',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(key())},
+   {label:'עסקאות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(key())},
+   ...syms.map(symbol=>({label:symbol,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(symbol)+'&from='+datesFrom+'&to='+datesTo+'&token='+encodeURIComponent(key()),symbol}))
+  ];
+  tasks.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
+ }
+ const results=await Promise.all(tasks),seen=new Set(),events=[];
+ for(const result of results){
+  for(const study of result.items||[]){
+   if(result.type==='trials'){
+    const p=study.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},design=p.designModule||{},res=study.hasResults===true||!!p.resultsSection;
+    const n=id.nctId||'';if(!n)continue;
+    const title=id.briefTitle||'ניסוי רפואי';
+    const date=res?(p.resultsSection?.moreInfoModule?.limitationsAndCaveats||st.studyFirstPostDateStruct?.date||''):(st.studyFirstPostDateStruct?.date||'');
+    const status=st.overallStatus||'סטטוס לא צוין',phase=(design.phases||[]).join(', ')||'שלב לא צוין';
+    const keyId='ct:'+n;if(seen.has(keyId))continue;seen.add(keyId);
+    events.push({category:'clinical',categoryLabel:res?'תוצאות ניסוי זמינות':'ניסוי רפואי חדש/מעודכן',impact:res?'גבוה':'בינוני',impactText:res?'יש תוצאות במאגר; יש לקרוא את מדדי היעילות והבטיחות לפני הסקת מסקנות.':'עצם רישום או עדכון הניסוי אינו מעיד על הצלחה.',title,source:'ClinicalTrials.gov',date:st.studyFirstPostDateStruct?.date||'',symbol:'',url:'https://clinicaltrials.gov/study/'+encodeURIComponent(n),explanation:'סטטוס: '+status+'. שלב: '+phase+'. '+(res?'המאגר מציין שקיימות תוצאות שפורסמו.':'נמצא רישום חדש בתקופת הסריקה.')});
+   }
+  }
+  if(result.type==='news'){
+   for(const a of result.items||[]){
+    const title=a.headline||'',summary=a.summary||'',cl=eventClassify(title+' '+summary);
+    if(!title||!a.url||!cl.relevant)continue;
+    const k='url:'+a.url;if(seen.has(k))continue;seen.add(k);
+    events.push({category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||'Finnhub',date:a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'',symbol:result.symbol||a.related||'',url:a.url,explanation:summary||'זוהתה כותרת עם מילות מפתח שעשויות להצביע על אירוע משמעותי. יש לפתוח את המקור ולוודא את הפרטים.'});
+   }
+  }
+ }
+ eventCache=events.sort((a,b)=>(b.impact==='גבוה'?1:0)-(a.impact==='גבוה'?1:0)).slice(0,70);
+ renderEvents();
+ const failed=results.filter(x=>x.error);
+ $('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים רלוונטיים • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':'');
+ btn.disabled=false;btn.textContent='סרוק שוב ↻';
+}
 async function loadTrials(){
  const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}
  const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';
  try{
-  const u='https://clinicaltrials.gov/api/v2/studies?query.spons='+encodeURIComponent(q)+'&pageSize=12&format=json';let r=await fetch(u);
-  if(!r.ok)r=await fetch('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(q)+'&pageSize=12&format=json');
-  if(!r.ok)throw Error('network');const j=await r.json(),arr=j.studies||[];
-  box.innerHTML=arr.length?arr.map(x=>{const p=x.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},d=p.designModule||{},n=id.nctId||'',title=id.briefTitle||'ניסוי ללא כותרת';return '<div class="card"><div class="news-title">'+esc(title)+'</div><div class="news-meta">'+esc(n)+' • '+esc(st.overallStatus||'סטטוס לא צוין')+' • '+esc(st.studyFirstPostDateStruct?.date||'')+'</div><div class="explain">שלב: '+esc((d.phases||[]).join(', ')||'לא צוין')+'. סטטוס הרישום אינו מעיד על הצלחה קלינית.</div><div class="actions"><a class="btn" href="https://clinicaltrials.gov/study/'+encodeURIComponent(n)+'" target="_blank" rel="noopener">פתח פרטי ניסוי</a></div></div>';}).join(''):'<div class="empty">לא נמצאו ניסויים מתאימים.</div>';
- }catch(e){box.innerHTML='<div class="empty">החיפוש לא הצליח כרגע. נסה שוב.</div>';}
+  const u='https://clinicaltrials.gov/api/v2/studies?query.spons='+encodeURIComponent(q)+'&pageSize=20&format=json';let r=await fetch(u);
+  if(!r.ok)r=await fetch('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(q)+'&pageSize=20&format=json');
+  if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json(),arr=j.studies||[];
+  box.innerHTML=arr.length?arr.map(x=>{const p=x.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},d=p.designModule||{},n=id.nctId||'',title=id.briefTitle||'ניסוי ללא כותרת',res=x.hasResults===true;return '<div class="card"><div class="news-title">'+esc(title)+'</div><div class="news-meta">'+esc(n)+' • '+esc(st.overallStatus||'סטטוס לא צוין')+' • '+esc(st.studyFirstPostDateStruct?.date||'')+'</div><div class="explain">שלב: '+esc((d.phases||[]).join(', ')||'לא צוין')+'. '+(res?'קיימות תוצאות במאגר; יש לבחון אותן לגופן.':'רישום הניסוי אינו מעיד על הצלחה.')+'</div><div class="actions"><a class="btn" href="https://clinicaltrials.gov/study/'+encodeURIComponent(n)+'" target="_blank" rel="noopener">פתח פרטי ניסוי</a></div></div>';}).join(''):'<div class="empty">לא נמצאו ניסויים מתאימים.</div>';
+ }catch(e){box.innerHTML='<div class="empty">החיפוש לא הצליח כרגע: '+esc(String(e))+'</div>';}
 }
 $('addSymbol').onclick=()=>{const s=$('newSymbol').value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g,'');if(s&&!symbols.includes(s)){symbols.push(s);saveSymbols();$('newSymbol').value='';}};
-$('refresh').onclick=refreshQuotes;$('scanNow').onclick=scanMomentum;$('loadNews').onclick=loadNews;$('loadTrials').onclick=loadTrials;$('trialSearch').onclick=loadTrials;$('trialQuery').addEventListener('keydown',e=>{if(e.key==='Enter')loadTrials();});
+$('refresh').onclick=refreshQuotes;$('scanNow').onclick=scanMomentum;$('loadNews').onclick=loadNews;$('scanEvents').onclick=scanEvents;$('eventFilter').onchange=renderEvents;$('loadTrials').onclick=loadTrials;$('trialSearch').onclick=loadTrials;$('trialQuery').addEventListener('keydown',e=>{if(e.key==='Enter')loadTrials();});
 $('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.setItem('si_finnhub_key',v);$('apiKey').value='';$('keyStatus').textContent='המפתח נשמר במכשיר זה.';refreshQuotes();}};
 $('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
 if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';
