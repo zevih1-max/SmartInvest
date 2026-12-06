@@ -84,7 +84,10 @@ const DEFAULTS=['AMZN','MSFT','LLY','NVO','TEVA','NVDA','SMMT','PCVX'];
 function loadSavedSymbols(){
  try{
   const saved=JSON.parse(localStorage.getItem('si_symbols')||'null');
-  if(Array.isArray(saved))return [...new Set(saved.map(v=>String(v).trim().toUpperCase()).filter(v=>/^[A-Z][A-Z0-9.-]{0,7}$/.test(v)))];
+  if(Array.isArray(saved)){
+   const cleaned=[...new Set(saved.map(v=>String(v).trim().toUpperCase()).filter(v=>/^[A-Z][A-Z0-9.-]{0,7}$/.test(v)))];
+   if(cleaned.length)return cleaned;
+  }
  }catch(e){}
  return DEFAULTS.slice();
 }
@@ -175,7 +178,7 @@ function addPremarketSymbol(){
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='watch')refreshQuotes();if(b.dataset.tab==='premarket'){renderPremarketEmpty();refreshPremarket();}if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();if(b.dataset.tab==='news'&&!newsLoaded)loadNews();if(b.dataset.tab==='events'&&!eventCache.length)scanEvents();}));
 function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();renderPremarketEmpty();if(key())refreshQuotes();}
 function renderEmpty(){
- $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
+ $('watchlist').innerHTML=symbols.length?symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join(''):'<div class="empty">רשימת המעקב הייתה ריקה. שוחזרה רשימת ברירת המחדל כדי להחזיר את התיק לתצוגה.</div>';
  $('watchlist').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{symbols=symbols.filter(x=>x!==b.dataset.remove);saveSymbols();});
  $('radarList').innerHTML='<div class="empty">מניות במעקב: '+symbols.map(esc).join(' · ')+'</div>';
 }
