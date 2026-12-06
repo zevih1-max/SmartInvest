@@ -62,7 +62,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 </section>
 </main>
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
-<script>
+<script> 
 const DEFAULTS=['AMZN','MSFT','LLY','NVO','TEVA','NVDA','SMMT','PCVX'];
 let symbols=JSON.parse(localStorage.getItem('si_symbols')||'null')||DEFAULTS;
 const $=id=>document.getElementById(id);
@@ -70,36 +70,87 @@ const key=()=>localStorage.getItem('si_finnhub_key')||'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'&&key())scanMomentum();}));
 function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();}
-function renderEmpty(){ $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');$('watchlist').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{symbols=symbols.filter(x=>x!==b.dataset.remove);saveSymbols();});$('radarList').innerHTML='<div class="empty">מניות במעקב: '+symbols.map(esc).join(' · ')+'</div>';}
-async function refreshQuotes(){if(!key()){$('quoteStatus').textContent='כדי לטעון מחירים, יש להזין מפתח Finnhub בהגדרות.';return;}$('marketState').textContent='● מעדכן';$('quoteStatus').textContent='מתחבר למקור הנתונים…';for(const s of symbols){const el=$('card-'+s);if(!el)continue;try{const r=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(s)+'&token='+encodeURIComponent(key()));if(!r.ok)throw Error('HTTP '+r.status);const q=await r.json();if(!q||!q.c)throw Error('אין נתון');const pct=q.pc?((q.c-q.pc)/q.pc*100):0;el.querySelector('.company').textContent='מחיר אחרון • '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});el.querySelector('.price').textContent='
-async function loadNews(){const box=$('newsList');box.innerHTML='<div class="empty">מחפש פרסומים…</div>';try{const qs=['NASDAQ biotech clinical trial results','technology company contract partnership acquisition','stock company breakthrough research'];const all=[];for(const q of qs){const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=8';const r=await fetch(u);if(r.ok){const j=await r.json();(j.articles||[]).forEach(a=>all.push(a));}}const seen=new Set();const items=all.filter(a=>{const k=a.url||a.title;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,18);box.innerHTML=items.length?items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'')+'</div></a><div class="explain">כותרת שנאספה ממקור חיצוני. יש לבדוק את הכתבה המלאה, את החברה הרלוונטית ואת אמינות הדיווח.</div></div>').join(''):'<div class="empty">לא נמצאו כתבות כרגע. נסה שוב מאוחר יותר.</div>';}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון חדשות כרגע. ייתכן שמקור הנתונים חסום או לא זמין.</div>';}}
-async function loadTrials(){const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';try{const u='https://clinicaltrials.gov/api/v2/studies?query.spons='+encodeURIComponent(q)+'&pageSize=12&format=json';let r=await fetch(u);if(!r.ok){r=await fetch('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(q)+'&pageSize=12&format=json');}if(!r.ok)throw Error('network');const j=await r.json();const arr=j.studies||[];box.innerHTML=arr.length?arr.map(x=>{const p=x.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},d=p.designModule||{};const n=id.nctId||'',title=id.briefTitle||'ניסוי ללא כותרת';return '<div class="card"><div class="news-title">'+esc(title)+'</div><div class="news-meta">'+esc(n)+' • '+esc(st.overallStatus||'סטטוס לא צוין')+' • '+esc(st.studyFirstPostDateStruct?.date||'')+'</div><div class="explain">שלב: '+esc((d.phases||[]).join(', ')||'לא צוין')+'. סטטוס הרישום אינו מעיד על הצלחה קלינית.</div><div class="actions"><a class="btn" href="https://clinicaltrials.gov/study/'+encodeURIComponent(n)+'" target="_blank" rel="noopener">פתח פרטי ניסוי</a></div></div>';}).join(''):'<div class="empty">לא נמצאו ניסויים מתאימים.</div>';}catch(e){box.innerHTML='<div class="empty">החיפוש לא הצליח כרגע. נסה שוב.</div>';}}
+function renderEmpty(){
+ $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
+ $('watchlist').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{symbols=symbols.filter(x=>x!==b.dataset.remove);saveSymbols();});
+ $('radarList').innerHTML='<div class="empty">מניות במעקב: '+symbols.map(esc).join(' · ')+'</div>';
+}
+async function refreshQuotes(){
+ if(!key()){$('quoteStatus').textContent='כדי לטעון מחירים, יש להזין מפתח Finnhub בהגדרות.';return;}
+ $('marketState').textContent='● מעדכן';$('quoteStatus').textContent='מתחבר למקור הנתונים…';
+ for(const s of symbols){
+  const el=$('card-'+s);if(!el)continue;
+  try{
+   const r=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(s)+'&token='+encodeURIComponent(key()));
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const q=await r.json();if(!q||!q.c)throw Error('אין נתון');
+   const pct=q.pc?((q.c-q.pc)/q.pc*100):0;
+   el.querySelector('.company').textContent='מחיר אחרון • '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+   el.querySelector('.price').textContent=Number(q.c).toFixed(2);
+   const ch=el.querySelector('.change');ch.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';ch.className='change '+(pct>0?'up':pct<0?'down':'neutral');
+  }catch(e){el.querySelector('.company').textContent='נתון לא זמין כרגע';}
+ }
+ $('marketState').textContent='● עדכון הושלם';$('quoteStatus').textContent='העדכון הסתיים. זמינות הנתונים תלויה בתוכנית Finnhub ובשעות המסחר.';
+}
+function nyMarketOpen(){
+ const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+ const v=Object.fromEntries(p.map(x=>[x.type,x.value]));const m=Number(v.hour)*60+Number(v.minute);
+ return !['Sat','Sun'].includes(v.weekday)&&m>=570&&m<960;
+}
+async function scanMomentum(){
+ if(!key()){$('radarStatus').textContent='יש להזין מפתח Finnhub בהגדרות לפני הסריקה.';return;}
+ if(!symbols.length){$('radarList').innerHTML='<div class="empty">רשימת המעקב ריקה.</div>';return;}
+ $('scanNow').disabled=true;$('radarStatus').textContent='סורק נרות של 5 דקות עבור '+symbols.length+' מניות…';$('radarList').innerHTML='<div class="empty">אוסף נתוני מסחר…</div>';
+ const to=Math.floor(Date.now()/1000),from=to-75*60,results=[];
+ try{
+  for(const s of symbols){
+   try{
+    const u='https://finnhub.io/api/v1/stock/candle?symbol='+encodeURIComponent(s)+'&resolution=5&from='+from+'&to='+to+'&token='+encodeURIComponent(key());
+    const r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);
+    const j=await r.json();if(j.s!=='ok'||!Array.isArray(j.c)||j.c.length<6)throw Error('אין מספיק נרות');
+    const n=j.c.length,first=j.c[0],last=j.c[n-1],pct=(last/first-1)*100;
+    const upBars=j.c.slice(1).filter((v,i)=>v>j.c[i]).length;
+    const vols=(j.v||[]).slice(0,-1).filter(v=>Number.isFinite(v)&&v>0);
+    const avg=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0;
+    const latestVol=(j.v||[])[n-1]||0,ratio=avg?latestVol/avg:0;
+    const strong=pct>=0.5&&upBars>=Math.ceil((n-1)*0.6)&&ratio>=1.2;
+    results.push({s,pct,upBars,total:n-1,ratio,strong,last});
+   }catch(e){results.push({s,error:true});}
+  }
+  results.sort((a,b)=>(Number(b.strong)-Number(a.strong))||((b.pct||-999)-(a.pct||-999)));
+  $('radarList').innerHTML=results.map(x=>x.error
+   ?'<div class="card"><div class="row"><b>'+esc(x.s)+'</b><span class="tag">אין מספיק נתונים</span></div><div class="company">ייתכן שהמסחר סגור או שהנתונים אינם כלולים בתוכנית Finnhub.</div></div>'
+   :'<div class="card"><div class="row"><div><div class="symbol">'+esc(x.s)+'</div><div class="company">עלייה ב־'+x.upBars+' מתוך '+x.total+' מרווחים</div></div><div><div class="price '+(x.pct>=0?'up':'down')+'">'+(x.pct>=0?'+':'')+x.pct.toFixed(2)+'%</div><div class="change neutral">מחזור יחסי ×'+(x.ratio?x.ratio.toFixed(2):'—')+'</div></div></div><div class="actions"><span class="tag">'+(x.strong?'מומנטום חיובי לפי הסף':'אין איתות חזק')+'</span></div><div class="company">מחיר נר אחרון: '+Number(x.last).toFixed(2)+' • הנתונים האחרונים שהוחזרו מ־Finnhub</div></div>').join('');
+  const valid=results.filter(x=>!x.error),signals=valid.filter(x=>x.strong).length;
+  $('radarStatus').textContent='הסריקה הסתיימה: '+valid.length+' מניות עם נתונים, '+signals+' עם איתות חיובי לפי הסף. הנתונים אינם הבטחה להמשך עלייה.';
+ }finally{$('scanNow').disabled=false;}
+}
+async function loadNews(){
+ const box=$('newsList');box.innerHTML='<div class="empty">מחפש פרסומים…</div>';
+ try{
+  const qs=['NASDAQ biotech clinical trial results','technology company contract partnership acquisition','stock company breakthrough research'],all=[];
+  for(const q of qs){const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=8';const r=await fetch(u);if(r.ok){const j=await r.json();(j.articles||[]).forEach(a=>all.push(a));}}
+  const seen=new Set(),items=all.filter(a=>{const k=a.url||a.title;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,18);
+  box.innerHTML=items.length?items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'')+'</div></a><div class="explain">כותרת שנאספה ממקור חיצוני. יש לבדוק את הכתבה המלאה, את החברה הרלוונטית ואת אמינות הדיווח.</div></div>').join(''):'<div class="empty">לא נמצאו כתבות כרגע. נסה שוב מאוחר יותר.</div>';
+ }catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון חדשות כרגע. ייתכן שמקור הנתונים חסום או לא זמין.</div>';}
+}
+async function loadTrials(){
+ const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}
+ const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';
+ try{
+  const u='https://clinicaltrials.gov/api/v2/studies?query.spons='+encodeURIComponent(q)+'&pageSize=12&format=json';let r=await fetch(u);
+  if(!r.ok)r=await fetch('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(q)+'&pageSize=12&format=json');
+  if(!r.ok)throw Error('network');const j=await r.json(),arr=j.studies||[];
+  box.innerHTML=arr.length?arr.map(x=>{const p=x.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},d=p.designModule||{},n=id.nctId||'',title=id.briefTitle||'ניסוי ללא כותרת';return '<div class="card"><div class="news-title">'+esc(title)+'</div><div class="news-meta">'+esc(n)+' • '+esc(st.overallStatus||'סטטוס לא צוין')+' • '+esc(st.studyFirstPostDateStruct?.date||'')+'</div><div class="explain">שלב: '+esc((d.phases||[]).join(', ')||'לא צוין')+'. סטטוס הרישום אינו מעיד על הצלחה קלינית.</div><div class="actions"><a class="btn" href="https://clinicaltrials.gov/study/'+encodeURIComponent(n)+'" target="_blank" rel="noopener">פתח פרטי ניסוי</a></div></div>';}).join(''):'<div class="empty">לא נמצאו ניסויים מתאימים.</div>';
+ }catch(e){box.innerHTML='<div class="empty">החיפוש לא הצליח כרגע. נסה שוב.</div>';}
+}
 $('addSymbol').onclick=()=>{const s=$('newSymbol').value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g,'');if(s&&!symbols.includes(s)){symbols.push(s);saveSymbols();$('newSymbol').value='';}};
 $('refresh').onclick=refreshQuotes;$('scanNow').onclick=scanMomentum;$('loadNews').onclick=loadNews;$('loadTrials').onclick=loadTrials;$('trialSearch').onclick=loadTrials;$('trialQuery').addEventListener('keydown',e=>{if(e.key==='Enter')loadTrials();});
-$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.setItem('si_finnhub_key',v);$('apiKey').value='';$('keyStatus').textContent='המפתח נשמר במכשיר זה.';refreshQuotes();}};$('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
-if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';renderEmpty();setInterval(()=>{const radarOpen=$('radar').classList.contains('active');if(radarOpen&&nyMarketOpen()&&key())scanMomentum();},300000);
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-</script>
-</body></html>+Number(q.c).toFixed(2);const ch=el.querySelector('.change');ch.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';ch.className='change '+(pct>0?'up':pct<0?'down':'neutral');}catch(e){el.querySelector('.company').textContent='נתון לא זמין כרגע';}}$('marketState').textContent='● עדכון הושלם';$('quoteStatus').textContent='העדכון הסתיים. זמינות הנתונים תלויה בתוכנית Finnhub ובשעות המסחר.';}
-function nyMarketOpen(){const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));const m=Number(v.hour)*60+Number(v.minute);return !['Sat','Sun'].includes(v.weekday)&&m>=570&&m<960;}
-async function scanMomentum(){if(!key()){$('radarStatus').textContent='יש להזין מפתח Finnhub בהגדרות לפני הסריקה.';return;}if(!symbols.length){$('radarList').innerHTML='<div class="empty">רשימת המעקב ריקה.</div>';return;}$('scanNow').disabled=true;$('radarStatus').textContent='סורק נרות של 5 דקות עבור '+symbols.length+' מניות…';$('radarList').innerHTML='<div class="empty">אוסף נתוני מסחר…</div>';const to=Math.floor(Date.now()/1000),from=to-75*60,results=[];for(const s of symbols){try{const u='https://finnhub.io/api/v1/stock/candle?symbol='+encodeURIComponent(s)+'&resolution=5&from='+from+'&to='+to+'&token='+encodeURIComponent(key());const r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.s!=='ok'||!Array.isArray(j.c)||j.c.length<6)throw Error('אין מספיק נרות');const n=j.c.length,first=j.c[0],last=j.c[n-1],pct=(last/first-1)*100;const upBars=j.c.slice(1).filter((v,i)=>v>j.c[i]).length;const vols=(j.v||[]).slice(0,-1).filter(v=>Number.isFinite(v)&&v>0);const avg=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0;const latestVol=(j.v||[])[n-1]||0;const ratio=avg?latestVol/avg:0;const strong=pct>=0.5&&upBars>=Math.ceil((n-1)*0.6)&&ratio>=1.2;results.push({s,pct,upBars,total:n-1,ratio,strong,last,stamp:j.t[n-1]});}catch(e){results.push({s,error:true});}}
-results.sort((a,b)=>(b.strong-a.strong)||(b.pct||-999)-(a.pct||-999));$('radarList').innerHTML=results.map(x=>x.error?'<div class="card"><div class="row"><b>'+esc(x.s)+'</b><span class="tag">אין מספיק נתונים</span></div><div class="company">ייתכן שהמסחר סגור או שהנתונים אינם כלולים בתוכנית Finnhub.</div></div>':'<div class="card"><div class="row"><div><div class="symbol">'+esc(x.s)+'</div><div class="company">עלייה ב־'+x.upBars+' מתוך '+x.total+' מרווחים</div></div><div><div class="price '+(x.pct>=0?'up':'down')+'">'+(x.pct>=0?'+':'')+x.pct.toFixed(2)+'%</div><div class="change neutral">מחזור יחסי ×'+(x.ratio?x.ratio.toFixed(2):'—')+'</div></div></div><div class="actions"><span class="tag">'+(x.strong?'מומנטום חיובי לפי הסף':'אין איתות חזק')+'</span></div><div class="company">מחיר נר אחרון: 
-async function loadNews(){const box=$('newsList');box.innerHTML='<div class="empty">מחפש פרסומים…</div>';try{const qs=['NASDAQ biotech clinical trial results','technology company contract partnership acquisition','stock company breakthrough research'];const all=[];for(const q of qs){const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=8';const r=await fetch(u);if(r.ok){const j=await r.json();(j.articles||[]).forEach(a=>all.push(a));}}const seen=new Set();const items=all.filter(a=>{const k=a.url||a.title;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,18);box.innerHTML=items.length?items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'')+'</div></a><div class="explain">כותרת שנאספה ממקור חיצוני. יש לבדוק את הכתבה המלאה, את החברה הרלוונטית ואת אמינות הדיווח.</div></div>').join(''):'<div class="empty">לא נמצאו כתבות כרגע. נסה שוב מאוחר יותר.</div>';}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון חדשות כרגע. ייתכן שמקור הנתונים חסום או לא זמין.</div>';}}
-async function loadTrials(){const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';try{const u='https://clinicaltrials.gov/api/v2/studies?query.spons='+encodeURIComponent(q)+'&pageSize=12&format=json';let r=await fetch(u);if(!r.ok){r=await fetch('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(q)+'&pageSize=12&format=json');}if(!r.ok)throw Error('network');const j=await r.json();const arr=j.studies||[];box.innerHTML=arr.length?arr.map(x=>{const p=x.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},d=p.designModule||{};const n=id.nctId||'',title=id.briefTitle||'ניסוי ללא כותרת';return '<div class="card"><div class="news-title">'+esc(title)+'</div><div class="news-meta">'+esc(n)+' • '+esc(st.overallStatus||'סטטוס לא צוין')+' • '+esc(st.studyFirstPostDateStruct?.date||'')+'</div><div class="explain">שלב: '+esc((d.phases||[]).join(', ')||'לא צוין')+'. סטטוס הרישום אינו מעיד על הצלחה קלינית.</div><div class="actions"><a class="btn" href="https://clinicaltrials.gov/study/'+encodeURIComponent(n)+'" target="_blank" rel="noopener">פתח פרטי ניסוי</a></div></div>';}).join(''):'<div class="empty">לא נמצאו ניסויים מתאימים.</div>';}catch(e){box.innerHTML='<div class="empty">החיפוש לא הצליח כרגע. נסה שוב.</div>';}}
-$('addSymbol').onclick=()=>{const s=$('newSymbol').value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g,'');if(s&&!symbols.includes(s)){symbols.push(s);saveSymbols();$('newSymbol').value='';}};
-$('refresh').onclick=refreshQuotes;$('loadNews').onclick=loadNews;$('loadTrials').onclick=loadTrials;$('trialSearch').onclick=loadTrials;$('trialQuery').addEventListener('keydown',e=>{if(e.key==='Enter')loadTrials();});
-$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.setItem('si_finnhub_key',v);$('apiKey').value='';$('keyStatus').textContent='המפתח נשמר במכשיר זה.';refreshQuotes();}};$('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
-if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';renderEmpty();
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-</script>
-</body></html>+Number(x.last).toFixed(2)+' • הנתונים האחרונים שהוחזרו מ־Finnhub</div></div>').join('');const valid=results.filter(x=>!x.error);const signals=valid.filter(x=>x.strong).length;$('radarStatus').textContent='הסריקה הסתיימה • '+valid.length+' מתוך '+symbols.length+' מניות עם נתונים • '+signals+' עומדות בסף המומנטום. '+(nyMarketOpen()?'המסחר בארה״ב פתוח לפי השעון המקומי של ניו יורק.':'המסחר בארה״ב סגור כרגע; התוצאות עשויות להתבסס על נרות המסחר האחרונים הזמינים.');$('scanNow').disabled=false;}
-
-async function loadNews(){const box=$('newsList');box.innerHTML='<div class="empty">מחפש פרסומים…</div>';try{const qs=['NASDAQ biotech clinical trial results','technology company contract partnership acquisition','stock company breakthrough research'];const all=[];for(const q of qs){const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=8';const r=await fetch(u);if(r.ok){const j=await r.json();(j.articles||[]).forEach(a=>all.push(a));}}const seen=new Set();const items=all.filter(a=>{const k=a.url||a.title;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,18);box.innerHTML=items.length?items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'')+'</div></a><div class="explain">כותרת שנאספה ממקור חיצוני. יש לבדוק את הכתבה המלאה, את החברה הרלוונטית ואת אמינות הדיווח.</div></div>').join(''):'<div class="empty">לא נמצאו כתבות כרגע. נסה שוב מאוחר יותר.</div>';}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון חדשות כרגע. ייתכן שמקור הנתונים חסום או לא זמין.</div>';}}
-async function loadTrials(){const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';try{const u='https://clinicaltrials.gov/api/v2/studies?query.spons='+encodeURIComponent(q)+'&pageSize=12&format=json';let r=await fetch(u);if(!r.ok){r=await fetch('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(q)+'&pageSize=12&format=json');}if(!r.ok)throw Error('network');const j=await r.json();const arr=j.studies||[];box.innerHTML=arr.length?arr.map(x=>{const p=x.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},d=p.designModule||{};const n=id.nctId||'',title=id.briefTitle||'ניסוי ללא כותרת';return '<div class="card"><div class="news-title">'+esc(title)+'</div><div class="news-meta">'+esc(n)+' • '+esc(st.overallStatus||'סטטוס לא צוין')+' • '+esc(st.studyFirstPostDateStruct?.date||'')+'</div><div class="explain">שלב: '+esc((d.phases||[]).join(', ')||'לא צוין')+'. סטטוס הרישום אינו מעיד על הצלחה קלינית.</div><div class="actions"><a class="btn" href="https://clinicaltrials.gov/study/'+encodeURIComponent(n)+'" target="_blank" rel="noopener">פתח פרטי ניסוי</a></div></div>';}).join(''):'<div class="empty">לא נמצאו ניסויים מתאימים.</div>';}catch(e){box.innerHTML='<div class="empty">החיפוש לא הצליח כרגע. נסה שוב.</div>';}}
-$('addSymbol').onclick=()=>{const s=$('newSymbol').value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g,'');if(s&&!symbols.includes(s)){symbols.push(s);saveSymbols();$('newSymbol').value='';}};
-$('refresh').onclick=refreshQuotes;$('loadNews').onclick=loadNews;$('loadTrials').onclick=loadTrials;$('trialSearch').onclick=loadTrials;$('trialQuery').addEventListener('keydown',e=>{if(e.key==='Enter')loadTrials();});
-$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.setItem('si_finnhub_key',v);$('apiKey').value='';$('keyStatus').textContent='המפתח נשמר במכשיר זה.';refreshQuotes();}};$('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
-if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';renderEmpty();
+$('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.setItem('si_finnhub_key',v);$('apiKey').value='';$('keyStatus').textContent='המפתח נשמר במכשיר זה.';refreshQuotes();}};
+$('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
+if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';
+renderEmpty();
+setInterval(()=>{const radarOpen=$('radar').classList.contains('active');if(radarOpen&&nyMarketOpen()&&key())scanMomentum();},300000);
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
