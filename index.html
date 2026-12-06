@@ -191,39 +191,45 @@ function renderLiveRadar(){
 }
 
 
+
 async function loadNews(){
- const box=$('newsList'),btn=$('loadNews');
- box.innerHTML='<div class="empty">מחפש חדשות מהשבוע האחרון…</div>';
+ const box=$('newsList'),btn=$('loadNews'),token=key();
+ box.innerHTML='<div class="empty">טוען חדשות מ-Finnhub…</div>';
  btn.disabled=true;btn.textContent='טוען…';
- const qs=[
-  'NASDAQ biotech clinical trial FDA results',
-  'NASDAQ technology artificial intelligence semiconductor earnings contract',
-  'NASDAQ company acquisition merger partnership shares'
- ];
+ if(!token){
+  box.innerHTML='<div class="empty">כדי לטעון חדשות, יש להזין ולשמור מפתח Finnhub בלשונית הגדרות. המפתח נשאר במכשיר ואינו נשלח לצ׳אט.</div>';
+  btn.disabled=false;btn.textContent='רענן חדשות ↻';newsLoaded=false;return;
+ }
+ const now=new Date(),to=now.toISOString().slice(0,10),from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10);
  const all=[],errors=[];
+ async function getNews(url){
+  try{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+   let r;try{r=await fetch(url,{headers:{'X-Finnhub-Token':token},cache:'no-store',signal:controller.signal});}finally{clearTimeout(timer);}
+   if(!r.ok){errors.push(r.status===401?'מפתח לא תקין':r.status===403?'אין הרשאה למקור החדשות':r.status===429?'חריגה ממכסת הבקשות':'שגיאת שרת '+r.status);return;}
+   const data=await r.json();if(Array.isArray(data))all.push(...data);
+  }catch(e){errors.push(e.name==='AbortError'?'פג זמן ההמתנה':'שגיאת חיבור ל-Finnhub');}
+ }
  try{
-  for(const q of qs){
-   const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=12&timespan=7d';
-   try{
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-    let r;
-    try{r=await fetch(u,{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(timer);}
-    if(!r.ok){errors.push('HTTP '+r.status);continue;}
-    const raw=await r.text();
-    let j;try{j=JSON.parse(raw);}catch(e){errors.push('תשובת מקור לא תקינה');continue;}
-    if(Array.isArray(j.articles))j.articles.forEach(a=>all.push(a));
-   }catch(e){errors.push(e.name==='AbortError'?'פג זמן ההמתנה':'שגיאת חיבור');}
-  }
+  await getNews('https://finnhub.io/api/v1/news?category=general');
+  await getNews('https://finnhub.io/api/v1/news?category=merger');
+  const selected=[...new Set(symbols)].slice(0,10);
+  for(const sym of selected)await getNews('https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to);
   const seen=new Set(),items=all.filter(a=>{
-   const k=a.url||a.title;if(!a.title||!a.url||seen.has(k))return false;seen.add(k);return true;
-  }).sort((a,b)=>String(b.seendate||'').localeCompare(String(a.seendate||''))).slice(0,25);
+   const k=a.url||a.id;if(!a.headline||!a.url||seen.has(k))return false;seen.add(k);return true;
+  }).sort((a,b)=>(b.datetime||0)-(a.datetime||0)).slice(0,35);
   if(items.length){
-   box.innerHTML=items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'תאריך לא צוין')+'</div></a><div class="explain">כותרת חדשותית מהשבוע האחרון. יש לפתוח את המקור ולוודא שהדיווח אמין, עדכני ורלוונטי לחברה.</div></div>').join('');
-   $('quoteStatus').textContent='';
+   box.innerHTML=items.map(a=>{
+    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
+    const related=a.related?'<span> • '+esc(a.related)+'</span>':'';
+    const summary=a.summary?'<div class="explain">'+esc(a.summary)+'</div>':'<div class="explain">כותרת חדשותית ממקור חיצוני. מומלץ לקרוא את הכתבה המלאה ולוודא את הפרטים.</div>';
+    return '<div class="card news-card"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div>'+summary+'<div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
+   }).join('');
    newsLoaded=true;
-   $('newsList').insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' פרסומים • עדכון אחרון: '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+   box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • חדשות שוק וחדשות על '+[...new Set(symbols)].slice(0,10).join(', ')+' • עדכון '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
   }else{
-   box.innerHTML='<div class="empty">לא התקבלו כתבות ממקור החדשות. '+(errors.length?'פירוט: '+esc([...new Set(errors)].join(', ')):'ייתכן שאין תוצאות בטווח השבוע האחרון.')+' נסה לרענן בעוד כמה דקות.</div>';
+   const detail=errors.length?[...new Set(errors)].join(' • '):'Finnhub לא החזיר כתבות בטווח שנבדק.';
+   box.innerHTML='<div class="empty">לא התקבלו כתבות. '+esc(detail)+' בדוק שמפתח Finnhub שמור בהגדרות ונסה שוב.</div>';
    newsLoaded=false;
   }
  }finally{btn.disabled=false;btn.textContent='רענן חדשות ↻';}
