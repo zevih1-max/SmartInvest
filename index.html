@@ -112,7 +112,14 @@ function mappedPublicTickers(text){
 }
 function trackedTicker(code){return symbols.some(v=>String(v).toUpperCase()===String(code).toUpperCase());}
 
-let premarketExtras=JSON.parse(localStorage.getItem('si_premarket_symbols')||'[]');
+function loadPremarketExtras(){
+ try{
+  const saved=JSON.parse(localStorage.getItem('si_premarket_symbols')||'[]');
+  if(Array.isArray(saved))return [...new Set(saved.map(v=>String(v).trim().toUpperCase()).filter(v=>/^[A-Z][A-Z0-9.-]{0,7}$/.test(v)))];
+ }catch(e){}
+ return [];
+}
+let premarketExtras=loadPremarketExtras();
 let premarketBusy=false;
 function getPremarketSymbols(){return [...new Set([...symbols,...premarketExtras])];}
 function savePremarketExtras(){localStorage.setItem('si_premarket_symbols',JSON.stringify(premarketExtras));renderPremarketEmpty();}
