@@ -51,7 +51,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 </section>
 <section id="news" class="section">
 <div class="heading"><h2>חדשות עסקיות</h2><button id="loadNews" class="secondary">טען חדשות</button></div>
-<p class="hint">מקור: Finnhub. חדשות שוק וחדשות לחברות שברשימת המעקב.</p>
+<p class="hint">מקורות: Finnhub וגם GDELT – מנוע חיפוש חדשות פתוח ברשת. התוצאות עשויות לכלול כתבות שאינן מאומתות; בדוק את המקור המקורי.</p>
 <div id="newsList"><div class="empty">לחץ על ״טען חדשות״ כדי לחפש פרסומים עדכניים.</div></div>
 </section>
 <section id="events" class="section">
@@ -306,53 +306,53 @@ function explainNewsImportance(a){
 }
 async function loadNews(){
  const box=$('newsList'),btn=$('loadNews'),token=key();
- box.innerHTML='<div class="empty">מתחבר לחדשות Finnhub…</div>';
+ box.innerHTML='<div class="empty">מחפש חדשות ב-Finnhub ובמקורות אינטרנט פתוחים…</div>';
  btn.disabled=true;btn.textContent='טוען…';
- if(!token){box.innerHTML='<div class="empty">לא נמצא מפתח Finnhub שמור. בדוק בהגדרות.</div>';btn.disabled=false;btn.textContent='רענן חדשות ↻';return;}
  const now=new Date(),to=now.toISOString().slice(0,10),from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10);
- const selected=[...new Set(symbols)].slice(0,8);
- const requests=[
-  {label:'חדשות שוק כלליות',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(token)},
-  {label:'מיזוגים ורכישות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(token)},
-  ...selected.map(sym=>({label:'חדשות '+sym,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to+'&token='+encodeURIComponent(token)}))
- ];
+ const selected=[...new Set(symbols)].slice(0,8),requests=[];
+ if(token)requests.push(
+  {label:'חדשות שוק כלליות',kind:'finnhub',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(token)},
+  {label:'מיזוגים ורכישות',kind:'finnhub',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(token)},
+  ...selected.map(sym=>({label:'חדשות '+sym,kind:'finnhub',url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to+'&token='+encodeURIComponent(token)}))
+ );
+ const gdeltBase='https://api.gdeltproject.org/api/v2/doc/doc?mode=ArtList&format=json&maxrecords=50&sort=DateDesc&timespan=7d&query=';
+ if(selected.length)requests.push({label:'אינטרנט פתוח – מניות במעקב',kind:'gdelt',url:gdeltBase+encodeURIComponent('('+selected.map(s=>'"'+s+'"').join(' OR ')+')')});
+ requests.push({label:'אינטרנט פתוח – ביוטק, FDA וטכנולוגיה',kind:'gdelt',url:gdeltBase+encodeURIComponent('("FDA" OR "clinical trial" OR "Phase 3" OR semiconductor OR quantum OR "artificial intelligence")')});
  const results=await Promise.all(requests.map(async item=>{
   try{
-   const r=await fetch(item.url,{cache:'no-store'});const raw=await r.text();
-   if(!r.ok)return {label:item.label,error:'HTTP '+r.status+' '+raw.slice(0,120)};
+   const r=await fetch(item.url,{cache:'no-store'}),raw=await r.text();
+   if(!r.ok)return {label:item.label,error:'HTTP '+r.status+' '+raw.slice(0,100)};
    let data;try{data=JSON.parse(raw);}catch(e){return {label:item.label,error:'תשובה אינה JSON תקין'};}
+   if(item.kind==='gdelt'){
+    const mapped=(Array.isArray(data.articles)?data.articles:[]).map(a=>{
+     const stamp=String(a.seendate||'').match(new RegExp('^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$'));
+     const datetime=stamp?Math.floor(Date.UTC(+stamp[1],+stamp[2]-1,+stamp[3],+stamp[4],+stamp[5],+stamp[6])/1000):0;
+     return {headline:a.title||'',summary:'',url:a.url||'',datetime,source:'אינטרנט פתוח · '+(a.domain||'GDELT'),related:''};
+    });
+    return {label:item.label,items:mapped};
+   }
    if(!Array.isArray(data))return {label:item.label,error:'מבנה תשובה לא צפוי'};
    return {label:item.label,items:data};
   }catch(e){return {label:item.label,error:(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'שגיאת רשת / CORS')};}
  }));
- const all=results.flatMap(x=>x.items||[]);
- const nowSec=Math.floor(Date.now()/1000),cutoff=nowSec-7*86400;
- const seen=new Set(),items=all.filter(a=>{const ts=Number(a.datetime);if(!a.headline||!a.url||!Number.isFinite(ts)||ts<cutoff||ts>nowSec+86400)return false;const k=a.url||a.id;if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>Number(b.datetime)-Number(a.datetime)).slice(0,15);
+ const all=results.flatMap(x=>x.items||[]),nowSec=Math.floor(Date.now()/1000),cutoff=nowSec-7*86400,seen=new Set();
+ const items=all.filter(a=>{const ts=Number(a.datetime);if(!a.headline||!a.url||!Number.isFinite(ts)||ts<cutoff||ts>nowSec+86400)return false;const k=a.url||a.id;if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>Number(b.datetime)-Number(a.datetime)).slice(0,20);
  if(items.length){
   box.innerHTML=items.map((a,i)=>{
    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
    const related=a.related?'<span> • '+esc(a.related)+'</span>':'';
-   return '<div class="card news-card" id="news-card-'+i+'"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div><div class="explain" id="news-summary-'+i+'"><b>תקציר בעברית:</b> מתרגם את פרטי הכתבה…</div><div class="explain" id="news-why-'+i+'"><b>למה זה חשוב?</b> מנתח את הנושא…</div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
+   return '<div class="card news-card" id="news-card-'+i+'"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div><div class="explain" id="news-summary-'+i+'"><b>תקציר בעברית:</b> '+(a.summary?'מתרגם את פרטי הכתבה…':'לא התקבל תקציר מהמקור; הכותרת היא המידע הזמין.')+'</div><div class="explain" id="news-why-'+i+'"><b>למה זה חשוב?</b> מנתח את הנושא…</div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
   }).join('');
   newsLoaded=true;
-  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • מוצגות עד 15 כתבות כדי לאפשר תרגום לכל אחת • עדכון '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+  const openCount=items.filter(a=>String(a.source||'').startsWith('אינטרנט פתוח')).length;
+  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • '+openCount+' ממקורות אינטרנט פתוחים • '+(token?'כולל Finnhub':'ללא מפתח Finnhub')+' • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
   let cursor=0;
-  const workers=Array.from({length:3},async()=>{
-   while(cursor<items.length){
-    const i=cursor++,a=items[i];
-    const sourceText=(a.summary||a.headline||'').slice(0,420);
-    const translated=await translateNewsText(sourceText);
-    const summaryEl=$('news-summary-'+i),whyEl=$('news-why-'+i);
-    if(summaryEl)summaryEl.innerHTML='<b>תקציר בעברית:</b> '+esc(translated);
-    if(whyEl)whyEl.innerHTML='<b>למה זה חשוב?</b> '+esc(explainNewsImportance(a));
-   }
-  });
+  const workers=Array.from({length:3},async()=>{while(cursor<items.length){const i=cursor++,a=items[i],summaryEl=$('news-summary-'+i),whyEl=$('news-why-'+i);const translated=a.summary?await translateNewsText((a.summary||a.headline).slice(0,420)):'המקור הפתוח סיפק כותרת בלבד ולא תקציר מלא. יש לפתוח את הכתבה כדי לקרוא את הפרטים.';if(summaryEl)summaryEl.innerHTML='<b>תקציר בעברית:</b> '+esc(translated);if(whyEl)whyEl.innerHTML='<b>למה זה חשוב?</b> '+esc(explainNewsImportance(a));}});
   await Promise.all(workers);
   const failed=results.filter(x=>x.error);
-  if(failed.length)box.insertAdjacentHTML('beforeend','<div class="empty">חלק ממקורות החדשות לא הגיבו: '+esc(failed.map(x=>x.label+': '+x.error).join(' | '))+'</div>');
+  if(failed.length)box.insertAdjacentHTML('beforeend','<div class="empty">חלק ממקורות המידע לא הגיבו: '+esc(failed.map(x=>x.label+': '+x.error).join(' | '))+'</div>');
  }else{
-  const details=results.map(x=>x.label+': '+(x.error||'לא נמצאו כתבות')).join(' | ');
-  box.innerHTML='<div class="empty">לא התקבלו כתבות. פירוט בדיקת החיבור: '+esc(details)+'</div>';newsLoaded=false;
+  box.innerHTML='<div class="empty">לא התקבלו כתבות. פירוט בדיקת החיבור: '+esc(results.map(x=>x.label+': '+(x.error||'לא נמצאו כתבות')).join(' | '))+'</div>';newsLoaded=false;
  }
  btn.disabled=false;btn.textContent='רענן חדשות ↻';
 }
