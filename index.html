@@ -304,6 +304,18 @@ function explainNewsImportance(a){
  const tone=/failed|missed|halted|terminated|suspended|rejected|recall|cuts guidance|downgrade/.test(text)?'בכותרת מופיעים סימנים אפשריים להתפתחות שלילית. ':/positive|beat estimates|raises guidance|approved|approval|met primary|successful|record revenue/.test(text)?'בכותרת מופיעים סימנים אפשריים להתפתחות חיובית. ':'';
  return tone+reason+' זו הערכת חשיבות כללית לפי טקסט הכתבה, לא תחזית לתנועת המניה.';
 }
+function newsStockCode(a){
+ const explicit=String(a.related||a.symbol||'').toUpperCase().match(/^[A-Z][A-Z0-9.-]{0,7}$/);
+ if(explicit)return explicit[0];
+ const raw=((a.headline||'')+' '+(a.summary||'')).toUpperCase();
+ if(/(^|[^A-Z0-9])ANTHROPIC([^A-Z0-9]|$)/.test(raw))return 'ANT';
+ const normalized=' '+raw.replace(/[^A-Z0-9.-]+/g,' ')+' ';
+ for(const value of (Array.isArray(symbols)?symbols:[])){
+  const code=String(value||'').toUpperCase();
+  if(code&&normalized.includes(' '+code+' '))return code;
+ }
+ return 'לא זוהה קוד';
+}
 async function loadNews(){
  const box=$('newsList'),btn=$('loadNews'),token=key();
  box.innerHTML='<div class="empty">מחפש חדשות ב-Finnhub ובמקורות אינטרנט פתוחים…</div>';
@@ -341,7 +353,7 @@ async function loadNews(){
   box.innerHTML=items.map((a,i)=>{
    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
    const related=a.related?'<span> • '+esc(a.related)+'</span>':'';
-   return '<div class="card news-card" id="news-card-'+i+'"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div><div class="explain" id="news-summary-'+i+'"><b>תקציר בעברית:</b> '+(a.summary?'מתרגם את פרטי הכתבה…':'לא התקבל תקציר מהמקור; הכותרת היא המידע הזמין.')+'</div><div class="explain" id="news-why-'+i+'"><b>למה זה חשוב?</b> מנתח את הנושא…</div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
+   return '<div class="card news-card" id="news-card-'+i+'"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div><div class="explain" id="news-summary-'+i+'"><b>תקציר בעברית:</b> '+(a.summary?'מתרגם את פרטי הכתבה…':'לא התקבל תקציר מהמקור; הכותרת היא המידע הזמין.')+'</div><div class="explain" id="news-why-'+i+'"><b>למה זה חשוב?</b> מנתח את הנושא…</div><div class="explain"><strong>קוד המניה:</strong> <span class="tag">'+esc(newsStockCode(a))+'</span></div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
   }).join('');
   newsLoaded=true;
   const openCount=items.filter(a=>String(a.source||'').startsWith('אינטרנט פתוח')).length;
