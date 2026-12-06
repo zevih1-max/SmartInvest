@@ -17,7 +17,7 @@ button,.btn{border:1px solid #36527a;background:#203b63;color:#eef5ff;border-rad
 input,select{width:100%;background:#0b1423;color:var(--text);border:1px solid #34445e;border-radius:11px;padding:12px;font:inherit;min-width:0}label{display:block;color:#b8c7db;font-size:12px;margin:12px 0 6px}.formrow{display:flex;gap:8px}.formrow>*{flex:1}.empty{color:var(--muted);font-size:13px;text-align:center;padding:24px 12px;line-height:1.7}.tag{font-size:10px;color:#a9c5f6;border:1px solid #354d70;padding:4px 7px;border-radius:20px}.news-title{font-weight:700;line-height:1.5}.news-meta{color:var(--muted);font-size:11px;margin-top:7px}.news-card a{color:inherit;text-decoration:none}.explain{font-size:13px;color:#bdcce0;line-height:1.65;margin-top:8px}
 footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:center;backdrop-filter:blur(12px)}footer span{font-size:11px;color:var(--muted);max-width:800px;text-align:center}
 .status{font-size:11px;color:var(--muted);margin:8px 2px}.warning{border:1px solid #69552d;background:#302713;color:#f4d69b;padding:12px;border-radius:12px;font-size:12px;line-height:1.6;margin:12px 0}
-@media(min-width:650px){main{padding:0 22px}.watchgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.watchgrid .card{margin:0}}
+.ticker-button{display:inline-block;margin:2px 3px;padding:5px 9px;border:1px solid #507fc0;border-radius:20px;background:#203b63;color:#dceaff;font:700 12px system-ui;direction:ltr;cursor:pointer}.stock-modal{position:fixed;inset:0;z-index:10000;background:#020713d9;display:flex;align-items:center;justify-content:center;padding:18px}.stock-modal-panel{width:min(100%,430px);background:#111a2b;border:1px solid #507fc0;border-radius:18px;padding:18px}.stock-modal-title{font-size:20px;font-weight:800;direction:ltr}.stock-modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:16px 0}.stock-stat{background:#172238;border:1px solid #263650;border-radius:12px;padding:12px}.stock-stat-label{font-size:11px;color:#9aabc3}.stock-stat-value{font-size:19px;font-weight:800;margin-top:5px;direction:ltr}.stock-modal-note{font-size:11px;color:#9aabc3;line-height:1.6}@media(min-width:650px){main{padding:0 22px}.watchgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.watchgrid .card{margin:0}}
 </style>
 </head>
 <body>
@@ -309,6 +309,26 @@ function renderLiveRadar(){
 
 
 
+
+async function showStockPerformance(symbol){
+ const code=String(symbol||'').toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,7}$/.test(code))return;
+ let modal=document.getElementById('stockPerformanceModal');
+ if(!modal){modal=document.createElement('div');modal.id='stockPerformanceModal';modal.className='stock-modal';modal.innerHTML='<div class="stock-modal-panel"><div class="row"><div class="stock-modal-title" id="stockModalTicker"></div><button class="secondary" id="stockModalClose">סגור ✕</button></div><div id="stockModalContent" class="empty">טוען…</div></div>';document.body.appendChild(modal);modal.addEventListener('click',e=>{if(e.target===modal)modal.remove();});modal.querySelector('#stockModalClose').onclick=()=>modal.remove();}
+ modal.querySelector('#stockModalTicker').textContent=code;const content=modal.querySelector('#stockModalContent');content.innerHTML='<div class="empty">טוען נתונים מ-Finnhub…</div>';
+ if(!key()){content.innerHTML='<div class="empty">יש להזין מפתח Finnhub בהגדרות.</div>';return;}
+ try{
+  const now=Math.floor(Date.now()/1000),token=encodeURIComponent(key()),from=now-18*86400;
+  const pair=await Promise.all([fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(code)+'&token='+token,{cache:'no-store'}),fetch('https://finnhub.io/api/v1/stock/candle?symbol='+encodeURIComponent(code)+'&resolution=D&from='+from+'&to='+now+'&token='+token,{cache:'no-store'})]);
+  if(!pair[0].ok||!pair[1].ok)throw Error('Finnhub HTTP '+(!pair[0].ok?pair[0].status:pair[1].status));
+  const q=await pair[0].json(),c=await pair[1].json(),price=Number(q.c),previous=Number(q.pc),stamp=Number(q.t||0);
+  if(!(price>0&&previous>0))throw Error('לא התקבלו מחיר וציטוט קודם תקינים.');
+  const day=(price/previous-1)*100,closes=Array.isArray(c.c)?c.c.map(Number).filter(v=>v>0&&Number.isFinite(v)):[],base=closes.length>=6?closes[closes.length-6]:null,week=base?(price/base-1)*100:null,fmt=v=>(v>=0?'+':'')+v.toFixed(2)+'%',cls=v=>v>0?'up':v<0?'down':'neutral',updated=stamp?new Date(stamp*1000).toLocaleString('he-IL'):'לא נמסר';
+  content.innerHTML='<div class="stock-modal-grid"><div class="stock-stat"><div class="stock-stat-label">מחיר אחרון (USD)</div><div class="stock-stat-value">'+price.toFixed(2)+'</div></div><div class="stock-stat"><div class="stock-stat-label">שינוי ביום האחרון</div><div class="stock-stat-value '+cls(day)+'">'+fmt(day)+'</div></div><div class="stock-stat"><div class="stock-stat-label">שינוי ב־5 ימי מסחר</div><div class="stock-stat-value '+(week===null?'neutral':cls(week))+'">'+(week===null?'אין מספיק נתונים':fmt(week))+'</div></div><div class="stock-stat"><div class="stock-stat-label">סגירה קודמת</div><div class="stock-stat-value">'+previous.toFixed(2)+'</div></div></div><div class="stock-modal-note">נתוני Finnhub • זמן הציטוט: '+esc(updated)+'. שינוי יומי מול הסגירה הקודמת; שינוי שבועי מול הסגירה שלפני חמשת ימי המסחר האחרונים.</div>';
+ }catch(e){content.innerHTML='<div class="empty">לא ניתן לקבל נתונים עבור '+esc(code)+': '+esc(e.message||String(e))+'</div>';}
+}
+function bindTickerClicks(id){const box=$(id);if(!box||box.dataset.tickerBound)return;box.dataset.tickerBound='1';box.addEventListener('click',e=>{const b=e.target.closest('[data-stock-symbol]');if(b){e.preventDefault();e.stopPropagation();showStockPerformance(b.dataset.stockSymbol);}});}
+bindTickerClicks('newsList');bindTickerClicks('eventList');
+
 async function translateNewsText(text){
  const original=String(text||'').replace(/\s+/g,' ').trim().slice(0,420);
  if(!original)return 'המקור לא כלל תקציר טקסטואלי.';
@@ -439,7 +459,7 @@ async function loadNews(){
    const date=new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
    const assessment=a.assessment;
    const status=assessment.negative?'סיכון':assessment.positive?'קטליזטור חיובי אפשרי':'נדרש אימות';
-   return '<div class="card news-card" id="news-card-'+i+'"><div class="row"><div class="news-title">'+esc(a.headline)+'</div><span class="tag">'+esc(assessment.potential)+'</span></div><div class="news-meta">'+esc(assessment.category)+' • '+esc(a.source||'מקור חדשות')+' • '+date+'</div><div class="explain"><strong>סימול/ים:</strong> <span class="tag">'+esc(a.candidateTickers.join(', '))+'</span> • '+esc(status)+'</div><div class="explain" id="news-summary-'+i+'"><b>Original summary (source language):</b> '+(a.summary? 'Loading original summary…':'No summary was provided by the source.')+'</div><div class="news-meta">הסיווג והערכת הפוטנציאל הם אוטומטיים לפי הכותרת והתקציר, לא ניתוח פיננסי מלא.</div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
+   return '<div class="card news-card" id="news-card-'+i+'"><div class="row"><div class="news-title">'+esc(a.headline)+'</div><span class="tag">'+esc(assessment.potential)+'</span></div><div class="news-meta">'+esc(assessment.category)+' • '+esc(a.source||'מקור חדשות')+' • '+date+'</div><div class="explain"><strong>סימול/ים:</strong> '+a.candidateTickers.map(code=>'<button type="button" class="ticker-button" data-stock-symbol="'+esc(code)+'">'+esc(code)+'</button>').join(' ')+' • '+esc(status)+'</div><div class="explain" id="news-summary-'+i+'"><b>Original summary (source language):</b> '+(a.summary? 'Loading original summary…':'No summary was provided by the source.')+'</div><div class="news-meta">הסיווג והערכת הפוטנציאל הם אוטומטיים לפי הכותרת והתקציר, לא ניתוח פיננסי מלא.</div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
   }).join('');
   newsLoaded=true;
   box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות רלוונטיות על מניות שאינן בתיק • '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
@@ -477,7 +497,7 @@ function renderEvents(){
   box.innerHTML='<div class="empty">'+(eventCache.length?'אין אירועים בקטגוריה שנבחרה.':'עדיין לא נמצאו אירועים להצגה. לחץ על ״סרוק אירועים״ כדי לחפש.')+'</div>';
   return;
  }
- box.innerHTML=items.map(x=>'<article class="card"><div class="row"><span class="tag">'+esc(x.categoryLabel||eventCategoryLabel(x.category))+'</span><span class="tag">'+esc(x.impact||'השפעה לא סווגה')+'</span></div><div class="news-title" style="margin-top:9px">'+esc(x.title||'Event title unavailable')+'</div><div class="news-meta">'+esc(x.symbol||'לא זוהה סימול')+' • '+esc(x.source||'מקור לא צוין')+' • '+esc(x.date||'תאריך לא צוין')+'</div><div class="explain">'+esc(x.explanation||'No additional details were provided by the source.')+'</div><div class="news-meta">'+esc(x.impactText||'ההשפעה האפשרית אינה ודאית.')+'</div><div class="actions"><a class="btn" href="'+esc(x.url||'#')+'" target="_blank" rel="noopener">פתח מקור</a></div></article>').join('');
+ box.innerHTML=items.map(x=>'<article class="card"><div class="row"><span class="tag">'+esc(x.categoryLabel||eventCategoryLabel(x.category))+'</span><span class="tag">'+esc(x.impact||'השפעה לא סווגה')+'</span></div><div class="news-title" style="margin-top:9px">'+esc(x.title||'Event title unavailable')+'</div><div class="news-meta">'+(x.symbol?String(x.symbol).split(/[,\\s]+/).filter(Boolean).map(code=>'<button type="button" class="ticker-button" data-stock-symbol="'+esc(code)+'">'+esc(code)+'</button>').join(' '):'לא זוהה סימול')+' • '+esc(x.source||'מקור לא צוין')+' • '+esc(x.date||'תאריך לא צוין')+'</div><div class="explain">'+esc(x.explanation||'No additional details were provided by the source.')+'</div><div class="news-meta">'+esc(x.impactText||'ההשפעה האפשרית אינה ודאית.')+'</div><div class="actions"><a class="btn" href="'+esc(x.url||'#')+'" target="_blank" rel="noopener">פתח מקור</a></div></article>').join('');
 }
 function eventWhyImportant(x){
  const t=((x.title||'')+' '+(x.explanation||'')+' '+(x.categoryLabel||'')).toLowerCase();
