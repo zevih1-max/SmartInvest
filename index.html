@@ -36,8 +36,8 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 </section>
 <section id="radar" class="section">
 <div class="heading"><h2>רדאר מומנטום – שעה אחרונה</h2><button id="scanNow" class="secondary">סרוק עכשיו ↻</button></div>
-<p class="hint">בדיקה על נרות של 5 דקות מ־Finnhub. הסריקה מכסה כרגע רק את המניות ברשימת המעקב שלך, לא את כל מניות נאסד״ק.</p>
-<div class="warning">איתות חיובי יוצג רק כשיש עלייה לאורך השעה וגם תמיכה במחזור. יחס המחזור משווה את הנר האחרון לממוצע 12 הנרות הקודמים, ולא לממוצע היומי. נתונים עשויים להיות מושהים או לא זמינים לפי תוכנית Finnhub.</div>
+<p class="hint">סריקה חיה של עד 50 מניות נאסד״ק נבחרות, בנוסף למניות ברשימת המעקב, באמצעות זרם עסקאות בזמן אמת של Finnhub.</p>
+<div class="warning">הרדאר אוסף עסקאות מרגע הפעלתו ובונה חלון של שעה. לכן בשעה הראשונה הוא עדיין מתחמם ולא יציג איתות שעה מלאה. איתות דורש עלייה עקבית וגם מחזור גבוה ביחס ל־11 מקטעי חמש הדקות הקודמים. זו קבוצת מניות נבחרת — לא כל מניות נאסד״ק.</div>
 <div id="radarStatus" class="status">לחץ על ״סרוק עכשיו״ כדי לבדוק מומנטום.</div>
 <div id="radarList"><div class="empty">ממתין לסריקה.</div></div>
 </section>
@@ -58,7 +58,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <label for="apiKey">מפתח Finnhub</label><input id="apiKey" type="password" placeholder="הדבק כאן מפתח API חדש">
 <div class="actions"><button id="saveKey">שמור במכשיר</button><button id="clearKey" class="secondary">מחק מפתח</button></div><div class="status" id="keyStatus">לא הוגדר מפתח.</div></div>
 <div class="warning"><b>אבטחת חשבון:</b> המפתחות שנשלחו בעבר בשיחה נחשפו. מומלץ לבטל אותם ב-Finnhub ולהפיק מפתח חדש. אל תשלח אותו כאן בצ׳אט.</div>
-<div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub לאחר הזנת מפתח; חדשות דרך GDELT; חיפוש ניסויים דרך ClinicalTrials.gov. התראות מערכת כשהאפליקציה סגורה, סורק נאסד״ק מלא ונתוני מחזור תוך-יומיים דורשים שרת/שירות נוסף.</p></div>
+<div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub; רדאר מומנטום חי לעד 50 מניות נבחרות באמצעות WebSocket; חדשות דרך GDELT; חיפוש ניסויים דרך ClinicalTrials.gov. הרדאר פועל כשהאפליקציה פתוחה ואוסף נתונים מכאן ולהבא. אין עדיין סריקה של כל מניות נאסד״ק או התראות כשהאפליקציה סגורה.</p></div>
 </section>
 </main>
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
@@ -67,8 +67,10 @@ const DEFAULTS=['AMZN','MSFT','LLY','NVO','TEVA','NVDA','SMMT','PCVX'];
 let symbols=JSON.parse(localStorage.getItem('si_symbols')||'null')||DEFAULTS;
 const $=id=>document.getElementById(id);
 const key=()=>localStorage.getItem('si_finnhub_key')||'';
+const RADAR_UNIVERSE=['AAPL','NVDA','AMZN','MSFT','META','GOOGL','AVGO','TSLA','AMD','NFLX','PLTR','MU','ARM','INTC','QCOM','AMAT','LRCX','KLAC','MRVL','PANW','CRWD','DDOG','NET','SNOW','HOOD','COIN','MSTR','IONQ','QBTS','RGTI','MRNA','BNTX','VKTX','RXRX','TEM','HIMS','SOFI','AFRM','APP','ASTS','CAVA','SMCI','ADBE','CSCO','AMGN','SMMT','PCVX'];
+let radarSocket=null,radarSymbols=[],radarTrades=new Map(),radarLastRender=0,radarReconnectTimer=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'&&key())scanMomentum();}));
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();}));
 function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();}
 function renderEmpty(){
  $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
@@ -97,34 +99,96 @@ function nyMarketOpen(){
  const v=Object.fromEntries(p.map(x=>[x.type,x.value]));const m=Number(v.hour)*60+Number(v.minute);
  return !['Sat','Sun'].includes(v.weekday)&&m>=570&&m<960;
 }
-async function scanMomentum(){
- if(!key()){$('radarStatus').textContent='יש להזין מפתח Finnhub בהגדרות לפני הסריקה.';return;}
- if(!symbols.length){$('radarList').innerHTML='<div class="empty">רשימת המעקב ריקה.</div>';return;}
- $('scanNow').disabled=true;$('radarStatus').textContent='סורק נרות של 5 דקות עבור '+symbols.length+' מניות…';$('radarList').innerHTML='<div class="empty">אוסף נתוני מסחר…</div>';
- const to=Math.floor(Date.now()/1000),from=to-75*60,results=[];
- try{
-  for(const s of symbols){
-   try{
-    const u='https://finnhub.io/api/v1/stock/candle?symbol='+encodeURIComponent(s)+'&resolution=5&from='+from+'&to='+to+'&token='+encodeURIComponent(key());
-    const r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);
-    const j=await r.json();if(j.s!=='ok'||!Array.isArray(j.c)||j.c.length<6)throw Error('אין מספיק נרות');
-    const n=j.c.length,first=j.c[0],last=j.c[n-1],pct=(last/first-1)*100;
-    const upBars=j.c.slice(1).filter((v,i)=>v>j.c[i]).length;
-    const vols=(j.v||[]).slice(0,-1).filter(v=>Number.isFinite(v)&&v>0);
-    const avg=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0;
-    const latestVol=(j.v||[])[n-1]||0,ratio=avg?latestVol/avg:0;
-    const strong=pct>=0.5&&upBars>=Math.ceil((n-1)*0.6)&&ratio>=1.2;
-    results.push({s,pct,upBars,total:n-1,ratio,strong,last});
-   }catch(e){results.push({s,error:true});}
-  }
-  results.sort((a,b)=>(Number(b.strong)-Number(a.strong))||((b.pct||-999)-(a.pct||-999)));
-  $('radarList').innerHTML=results.map(x=>x.error
-   ?'<div class="card"><div class="row"><b>'+esc(x.s)+'</b><span class="tag">אין מספיק נתונים</span></div><div class="company">ייתכן שהמסחר סגור או שהנתונים אינם כלולים בתוכנית Finnhub.</div></div>'
-   :'<div class="card"><div class="row"><div><div class="symbol">'+esc(x.s)+'</div><div class="company">עלייה ב־'+x.upBars+' מתוך '+x.total+' מרווחים</div></div><div><div class="price '+(x.pct>=0?'up':'down')+'">'+(x.pct>=0?'+':'')+x.pct.toFixed(2)+'%</div><div class="change neutral">מחזור יחסי ×'+(x.ratio?x.ratio.toFixed(2):'—')+'</div></div></div><div class="actions"><span class="tag">'+(x.strong?'מומנטום חיובי לפי הסף':'אין איתות חזק')+'</span></div><div class="company">מחיר נר אחרון: '+Number(x.last).toFixed(2)+' • הנתונים האחרונים שהוחזרו מ־Finnhub</div></div>').join('');
-  const valid=results.filter(x=>!x.error),signals=valid.filter(x=>x.strong).length;
-  $('radarStatus').textContent='הסריקה הסתיימה: '+valid.length+' מניות עם נתונים, '+signals+' עם איתות חיובי לפי הסף. הנתונים אינם הבטחה להמשך עלייה.';
- }finally{$('scanNow').disabled=false;}
+
+function getRadarSymbols(){
+ const combined=[...symbols,...RADAR_UNIVERSE];
+ return [...new Set(combined)].slice(0,50);
 }
+function stopRadarStream(){
+ if(radarReconnectTimer){clearTimeout(radarReconnectTimer);radarReconnectTimer=null;}
+ if(radarSocket){try{radarSocket.close();}catch(e){}radarSocket=null;}
+}
+function scanMomentum(){
+ if(!key()){$('radarStatus').textContent='יש להזין מפתח Finnhub בהגדרות לפני הסריקה.';return;}
+ if(!nyMarketOpen()){$('radarStatus').textContent='המסחר הרגיל בארה״ב סגור כרגע. אפשר להתחבר לזרם, אך לא יתקבלו עסקאות חדשות עד פתיחת המסחר.';}
+ if(radarSocket&&radarSocket.readyState===WebSocket.OPEN){renderLiveRadar();return;}
+ stopRadarStream();
+ radarSymbols=getRadarSymbols();
+ radarTrades=new Map();
+ $('scanNow').disabled=true;
+ $('radarStatus').textContent='מתחבר לזרם העסקאות החי של Finnhub עבור '+radarSymbols.length+' מניות…';
+ $('radarList').innerHTML='<div class="empty">מתחבר… לאחר החיבור הרדאר יתחיל לאסוף עסקאות ולבנות נתוני מומנטום.</div>';
+ try{
+  radarSocket=new WebSocket('wss://ws.finnhub.io?token='+encodeURIComponent(key()));
+  radarSocket.onopen=()=>{
+   $('scanNow').disabled=false;
+   $('marketState').textContent='● רדאר מחובר';
+   radarSymbols.forEach(s=>radarSocket.send(JSON.stringify({type:'subscribe',symbol:s})));
+   $('radarStatus').textContent='מחובר. אוסף עסקאות בזמן אמת עבור '+radarSymbols.length+' מניות. חלון השעה נבנה מרגע זה.';
+   renderLiveRadar();
+  };
+  radarSocket.onmessage=e=>{
+   let msg;try{msg=JSON.parse(e.data);}catch(err){return;}
+   if(msg.type==='trade'&&Array.isArray(msg.data)){
+    const cutoff=Date.now()-60*60*1000;
+    msg.data.forEach(t=>{
+     if(!t.s||!Number.isFinite(t.p)||!Number.isFinite(t.t))return;
+     let arr=radarTrades.get(t.s)||[];
+     arr.push({p:Number(t.p),t:Number(t.t),v:Number(t.v)||0});
+     while(arr.length&&arr[0].t<cutoff)arr.shift();
+     radarTrades.set(t.s,arr);
+    });
+    if(Date.now()-radarLastRender>3000){radarLastRender=Date.now();renderLiveRadar();}
+   }else if(msg.type==='error'){
+    $('radarStatus').textContent='Finnhub החזיר שגיאה לזרם החי. בדוק שהמפתח פעיל ושיש הרשאת WebSocket בתוכנית.';
+   }
+  };
+  radarSocket.onerror=()=>{
+   $('scanNow').disabled=false;
+   $('radarStatus').textContent='לא ניתן לפתוח זרם נתונים חי. ייתכן שהחיבור חסום או שהמפתח/התוכנית אינם מאפשרים WebSocket.';
+  };
+  radarSocket.onclose=()=>{
+   $('scanNow').disabled=false;
+   if($('radar').classList.contains('active'))$('radarStatus').textContent='החיבור לזרם הנתונים נותק. לחץ על ״סרוק עכשיו״ כדי להתחבר מחדש.';
+   if($('marketState').textContent==='● רדאר מחובר')$('marketState').textContent='● מוכן לעדכון';
+  };
+ }catch(e){
+  $('scanNow').disabled=false;
+  $('radarStatus').textContent='הדפדפן לא הצליח להפעיל WebSocket.';
+ }
+}
+function renderLiveRadar(){
+ const now=Date.now(),cutoff=now-60*60*1000,rows=[];
+ radarSymbols.forEach(s=>{
+  const all=radarTrades.get(s)||[],trades=all.filter(t=>t.t>=cutoff).sort((a,b)=>a.t-b.t);
+  if(trades.length<3)return;
+  const bins=new Map();
+  trades.forEach(t=>{
+   const k=Math.floor(t.t/300000);
+   const b=bins.get(k)||{open:t.p,close:t.p,vol:0,time:k*300000};
+   b.close=t.p;b.vol+=t.v;bins.set(k,b);
+  });
+  const candles=[...bins.values()].sort((a,b)=>a.time-b.time);
+  const first=candles[0],last=candles[candles.length-1];
+  const elapsed=now-(trades[0].t);
+  const pct=(last.close/first.open-1)*100;
+  const upBars=candles.slice(1).filter((v,i)=>v.close>candles[i].close).length;
+  const prior=candles.slice(-12,-1).map(x=>x.vol).filter(x=>x>0);
+  const avg=prior.length?prior.reduce((a,b)=>a+b,0)/prior.length:0;
+  const ratio=avg?last.vol/avg:0;
+  const fullHour=elapsed>=55*60*1000&&candles.length>=9;
+  const strong=fullHour&&pct>=0.7&&upBars>=Math.ceil((candles.length-1)*0.6)&&ratio>=1.2;
+  rows.push({s,pct,upBars,total:candles.length-1,ratio,last:last.close,strong,fullHour,elapsed,candles:candles.length});
+ });
+ rows.sort((a,b)=>(Number(b.strong)-Number(a.strong))||(b.pct-a.pct));
+ const leaders=rows.filter(x=>x.fullHour&&x.pct>0);
+ const warming=radarSymbols.length-rows.filter(x=>x.fullHour).length;
+ const htmlRows=rows.slice(0,35).map(x=>'<div class="card"><div class="row"><div><div class="symbol">'+esc(x.s)+'</div><div class="company">'+(x.fullHour?'מגמת שעה • '+x.upBars+'/'+x.total+' מקטעים עולים':'איסוף נתונים • '+Math.max(1,Math.floor(x.elapsed/60000))+' דקות')+'</div></div><div><div class="price '+(x.pct>=0?'up':'down')+'">'+(x.pct>=0?'+':'')+x.pct.toFixed(2)+'%</div><div class="change neutral">מחזור 5 דק׳ ×'+(x.ratio?x.ratio.toFixed(2):'—')+'</div></div></div><div class="actions"><span class="tag">'+(x.strong?'מומנטום עולה + מחזור':'מעקב — עדיין ללא איתות')+'</span></div><div class="company">מחיר עסקה אחרונה: '+x.last.toFixed(2)+' • '+x.candles+' מקטעי 5 דקות</div></div>').join('');
+ $('radarList').innerHTML=htmlRows||'<div class="empty">ממתין לעסקאות ראשונות מהמניות שנבחרו. אם המסחר סגור, לא יגיעו עסקאות חדשות.</div>';
+ const status=radarSocket&&radarSocket.readyState===WebSocket.OPEN?'מחובר לזרם חי':'לא מחובר';
+ $('radarStatus').textContent=status+' • '+radarSymbols.length+' מניות בסריקה • '+leaders.length+' מועמדות חיוביות עם חלון שעה מלא • '+warming+' עדיין באיסוף. הסריקה אינה כוללת את כל מניות נאסד״ק.';
+}
+
 async function loadNews(){
  const box=$('newsList');box.innerHTML='<div class="empty">מחפש פרסומים…</div>';
  try{
@@ -150,7 +214,8 @@ $('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.se
 $('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
 if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';
 renderEmpty();
-setInterval(()=>{const radarOpen=$('radar').classList.contains('active');if(radarOpen&&nyMarketOpen()&&key())scanMomentum();},300000);
+setInterval(()=>{if($('radar').classList.contains('active')&&radarSocket&&radarSocket.readyState===WebSocket.OPEN)renderLiveRadar();},10000);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRadarStream();else if($('radar').classList.contains('active')&&key())scanMomentum();});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
