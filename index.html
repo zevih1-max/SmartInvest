@@ -444,7 +444,7 @@ async function loadNews(){
   newsLoaded=true;
   box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות רלוונטיות על מניות שאינן בתיק • '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
   let cursor=0;
-  const workers=Array.from({length:3},async()=>{while(cursor<items.length){const i=cursor++,a=items[i],summaryEl=$('news-summary-'+i);const translated=a.summary?await translateNewsText(a.summary.slice(0,420)):'המקור סיפק כותרת בלבד ולא תקציר מלא. יש לפתוח את הכתבה כדי לקרוא את הפרטים.';if(summaryEl)summaryEl.innerHTML='<b>תקציר בעברית:</b> '+esc(translated);}});
+  const workers=Array.from({length:3},async()=>{while(cursor<items.length){const i=cursor++,a=items[i],summaryEl=$('news-summary-'+i);const summary=a.summary?String(a.summary).trim():'No summary was provided by the source. Open the original article for details.';if(summaryEl)summaryEl.innerHTML='<b>Original summary (source language):</b> '+esc(summary);}});
   await Promise.all(workers);
  }else{
   const failed=results.filter(x=>x.error);
@@ -477,7 +477,7 @@ function renderEvents(){
   box.innerHTML='<div class="empty">'+(eventCache.length?'אין אירועים בקטגוריה שנבחרה.':'עדיין לא נמצאו אירועים להצגה. לחץ על ״סרוק אירועים״ כדי לחפש.')+'</div>';
   return;
  }
- box.innerHTML=items.map(x=>'<article class="card"><div class="row"><span class="tag">'+esc(x.categoryLabel||eventCategoryLabel(x.category))+'</span><span class="tag">'+esc(x.impact||'השפעה לא סווגה')+'</span></div><div class="news-title" style="margin-top:9px">'+esc(x.titleHe||x.title||'אירוע ללא כותרת')+'</div><div class="news-meta">'+esc(x.symbol||'לא זוהה סימול')+' • '+esc(x.source||'מקור לא צוין')+' • '+esc(x.date||'תאריך לא צוין')+'</div><div class="explain">'+esc(x.summaryHe||x.explanation||'לא התקבל תקציר מהמקור.')+'</div><div class="explain"><b>למה זה חשוב:</b> '+esc(x.whyHe||eventWhyImportant(x))+'</div><div class="news-meta">'+esc(x.impactText||'ההשפעה האפשרית אינה ודאית.')+'</div><div class="actions"><a class="btn" href="'+esc(x.url||'#')+'" target="_blank" rel="noopener">פתח מקור</a></div></article>').join('');
+ box.innerHTML=items.map(x=>'<article class="card"><div class="row"><span class="tag">'+esc(x.categoryLabel||eventCategoryLabel(x.category))+'</span><span class="tag">'+esc(x.impact||'השפעה לא סווגה')+'</span></div><div class="news-title" style="margin-top:9px">'+esc(x.title||'Event title unavailable')+'</div><div class="news-meta">'+esc(x.symbol||'לא זוהה סימול')+' • '+esc(x.source||'מקור לא צוין')+' • '+esc(x.date||'תאריך לא צוין')+'</div><div class="explain">'+esc(x.explanation||'No additional details were provided by the source.')+'</div><div class="news-meta">'+esc(x.impactText||'ההשפעה האפשרית אינה ודאית.')+'</div><div class="actions"><a class="btn" href="'+esc(x.url||'#')+'" target="_blank" rel="noopener">פתח מקור</a></div></article>').join('');
 }
 function eventWhyImportant(x){
  const t=((x.title||'')+' '+(x.explanation||'')+' '+(x.categoryLabel||'')).toLowerCase();
@@ -636,7 +636,7 @@ async function scanEvents(){
  eventCache=events.sort((a,b)=>a.sortDate-b.sortDate).slice(0,70);
  eventCache.forEach(x=>{x.whyHe=eventWhyImportant(x);});
  renderEvents();
- if(eventCache.length){$('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים בחברות שאינן בתיק. מתרגם תקצירים לעברית…';await translateEventCards(eventCache);}
+ if(eventCache.length){$('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים בחברות שאינן בתיק. מציג את הכותרות והפרטים המקוריים כפי שפורסמו.';}
  const failed=results.filter(x=>x.error);
  $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' דיווחים ואירועים בחברות שאינן בתיק • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע דיווחים מתאימים. ייתכן שהמקורות לא זמינים או שלא החזירו פריטים שעברו את הסינון.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
  btn.disabled=false;btn.textContent='סרוק שוב ↻';
