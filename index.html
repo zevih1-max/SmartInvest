@@ -81,7 +81,9 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
 <script> 
 const DEFAULTS=['AMZN','MSFT','LLY','NVO','TEVA','NVDA','SMMT','PCVX'];
-let symbols=JSON.parse(localStorage.getItem('si_symbols')||'null')||DEFAULTS;
+function readStoredArray(name,fallback){try{const value=JSON.parse(localStorage.getItem(name)||'null');return Array.isArray(value)?value:fallback;}catch(e){return fallback;}}
+const savedSymbols=readStoredArray('si_symbols',DEFAULTS).filter(x=>typeof x==='string'&&/^[A-Z][A-Z0-9.-]{0,7}$/i.test(x));
+let symbols=savedSymbols.length?savedSymbols:DEFAULTS;
 const $=id=>document.getElementById(id);
 const key=()=>localStorage.getItem('si_finnhub_key')||'';
 const RADAR_UNIVERSE=['AAPL','NVDA','AMZN','MSFT','META','GOOGL','AVGO','TSLA','AMD','NFLX','PLTR','MU','ARM','INTC','QCOM','AMAT','LRCX','KLAC','MRVL','PANW','CRWD','DDOG','NET','SNOW','HOOD','COIN','MSTR','IONQ','QBTS','RGTI','MRNA','BNTX','VKTX','RXRX','TEM','HIMS','SOFI','AFRM','APP','ASTS','CAVA','SMCI','ADBE','CSCO','AMGN','SMMT','PCVX'];
@@ -102,7 +104,7 @@ function mappedPublicTickers(text){
 }
 function trackedTicker(code){return symbols.some(v=>String(v).toUpperCase()===String(code).toUpperCase());}
 
-let premarketExtras=JSON.parse(localStorage.getItem('si_premarket_symbols')||'[]');
+let premarketExtras=readStoredArray('si_premarket_symbols',[]).filter(x=>typeof x==='string'&&/^[A-Z][A-Z0-9.-]{0,7}$/i.test(x));
 let premarketBusy=false;
 function getPremarketSymbols(){return [...new Set([...symbols,...premarketExtras])];}
 function savePremarketExtras(){localStorage.setItem('si_premarket_symbols',JSON.stringify(premarketExtras));renderPremarketEmpty();}
