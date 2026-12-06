@@ -424,10 +424,18 @@ async function translateEventCards(items){
  await Promise.all(workers);
  renderEvents();
 }
+function eventStockCode(x){
+ const text=((x.title||'')+' '+(x.explanation||'')+' '+(x.summaryHe||'')).toUpperCase();
+ if(/\\bANTHROPIC\\b/.test(text))return 'ANT';
+ const known=Array.isArray(symbols)?symbols:[];
+ for(const s of known){const code=String(s||'').toUpperCase();if(code&&new RegExp('(^|[^A-Z0-9])'+code.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\function renderEvents(){')+'([^A-Z0-9]|$)').test(text))return code;}
+ const explicit=String(x.symbol||'').toUpperCase().match(/[A-Z][A-Z0-9.-]{0,7}/);
+ return explicit?explicit[0]:'לא זוהה קוד';
+}
 function renderEvents(){
  const filter=$('eventFilter').value;
  const items=eventCache.filter(x=>filter==='all'||x.category===filter);
- $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.titleHe||x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain"><strong>תקציר בעברית:</strong> '+esc(x.summaryHe||'התקציר בעברית עדיין נטען…')+'</div><div class="explain"><strong>למה זה חשוב?</strong> '+esc(x.whyHe||eventWhyImportant(x))+'</div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים מתוזמנים ב-48 השעות הקרובות.</div>';
+ $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.titleHe||x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain"><strong>תקציר בעברית:</strong> '+esc(x.summaryHe||'התקציר בעברית עדיין נטען…')+'</div><div class="explain"><strong>למה זה חשוב?</strong> '+esc(x.whyHe||eventWhyImportant(x))+'</div><div class="explain"><strong>קוד המניה:</strong> <span class="tag">'+esc(eventStockCode(x))+'</span></div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים מתוזמנים ב-48 השעות הקרובות.</div>';
 }
 function upcomingEventDate(text, now, horizon){
  const t=String(text||'').toLowerCase();
