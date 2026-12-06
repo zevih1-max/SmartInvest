@@ -289,7 +289,7 @@ async function scanEvents(){
     const p=study.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},design=p.designModule||{},res=study.hasResults===true||!!p.resultsSection;
     const n=id.nctId||'';if(!n)continue;
     const title=id.briefTitle||'ניסוי רפואי';
-    const date=res?(p.resultsSection?.moreInfoModule?.limitationsAndCaveats||st.studyFirstPostDateStruct?.date||''):(st.studyFirstPostDateStruct?.date||'');
+    const date=res?(st.resultsFirstPostDateStruct?.date||st.studyFirstPostDateStruct?.date||''):(st.studyFirstPostDateStruct?.date||'');
     const status=st.overallStatus||'סטטוס לא צוין',phase=(design.phases||[]).join(', ')||'שלב לא צוין';
     const keyId='ct:'+n;if(seen.has(keyId))continue;seen.add(keyId);
     events.push({category:'clinical',categoryLabel:res?'תוצאות ניסוי זמינות':'ניסוי רפואי חדש/מעודכן',impact:res?'גבוה':'בינוני',impactText:res?'יש תוצאות במאגר; יש לקרוא את מדדי היעילות והבטיחות לפני הסקת מסקנות.':'עצם רישום או עדכון הניסוי אינו מעיד על הצלחה.',title,source:'ClinicalTrials.gov',date:st.studyFirstPostDateStruct?.date||'',symbol:'',url:'https://clinicaltrials.gov/study/'+encodeURIComponent(n),explanation:'סטטוס: '+status+'. שלב: '+phase+'. '+(res?'המאגר מציין שקיימות תוצאות שפורסמו.':'נמצא רישום חדש בתקופת הסריקה.')});
