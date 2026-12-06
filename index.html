@@ -192,48 +192,48 @@ function renderLiveRadar(){
 
 
 
+
 async function loadNews(){
  const box=$('newsList'),btn=$('loadNews'),token=key();
- box.innerHTML='<div class="empty">טוען חדשות מ-Finnhub…</div>';
+ box.innerHTML='<div class="empty">מתחבר לחדשות Finnhub…</div>';
  btn.disabled=true;btn.textContent='טוען…';
- if(!token){
-  box.innerHTML='<div class="empty">כדי לטעון חדשות, יש להזין ולשמור מפתח Finnhub בלשונית הגדרות. המפתח נשאר במכשיר ואינו נשלח לצ׳אט.</div>';
-  btn.disabled=false;btn.textContent='רענן חדשות ↻';newsLoaded=false;return;
- }
+ if(!token){box.innerHTML='<div class="empty">לא נמצא מפתח Finnhub שמור. בדוק בהגדרות.</div>';btn.disabled=false;btn.textContent='רענן חדשות ↻';return;}
  const now=new Date(),to=now.toISOString().slice(0,10),from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10);
- const all=[],errors=[];
- async function getNews(endpoint){
+ const selected=[...new Set(symbols)].slice(0,8);
+ const requests=[
+  {label:'חדשות שוק כלליות',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(token)},
+  {label:'מיזוגים ורכישות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(token)},
+  ...selected.map(sym=>({label:'חדשות '+sym,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to+'&token='+encodeURIComponent(token)}))
+ ];
+ const results=await Promise.all(requests.map(async item=>{
   try{
-   const url=endpoint+(endpoint.includes('?')?'&':'?')+'token='+encodeURIComponent(token);
-   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-   let r;try{r=await fetch(url,{cache:'no-store',signal:controller.signal});}finally{clearTimeout(timer);}
-   if(!r.ok){errors.push(r.status===401?'מפתח לא תקין':r.status===403?'אין הרשאה למקור החדשות':r.status===429?'חריגה ממכסת הבקשות':'שגיאת שרת '+r.status);return;}
-   const data=await r.json();if(Array.isArray(data))all.push(...data);
-  }catch(e){errors.push(e.name==='AbortError'?'פג זמן ההמתנה':'הדפדפן חסם או לא הצליח להתחבר ל-Finnhub (ייתכן CORS או רשת)');}
+   const r=await fetch(item.url,{cache:'no-store'});
+   const raw=await r.text();
+   if(!r.ok)return {label:item.label,error:'HTTP '+r.status+' '+raw.slice(0,120)};
+   let data;try{data=JSON.parse(raw);}catch(e){return {label:item.label,error:'תשובה אינה JSON תקין'};}
+   if(!Array.isArray(data))return {label:item.label,error:'מבנה תשובה לא צפוי'};
+   return {label:item.label,items:data};
+  }catch(e){return {label:item.label,error:(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'שגיאת רשת / CORS')};}
+ }));
+ const all=results.flatMap(x=>x.items||[]);
+ const seen=new Set(),items=all.filter(a=>{const k=a.url||a.id;if(!a.headline||!a.url||seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>(b.datetime||0)-(a.datetime||0)).slice(0,35);
+ if(items.length){
+  box.innerHTML=items.map(a=>{
+   const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
+   const related=a.related?'<span> • '+esc(a.related)+'</span>':'';
+   const summary=a.summary?'<div class="explain">'+esc(a.summary)+'</div>':'<div class="explain">כותרת חדשותית ממקור חיצוני. מומלץ לקרוא את הכתבה המלאה.</div>';
+   return '<div class="card news-card"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div>'+summary+'<div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
+  }).join('');
+  newsLoaded=true;
+  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • עדכון '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+  const failed=results.filter(x=>x.error);
+  if(failed.length)box.insertAdjacentHTML('beforeend','<div class="empty">חלק ממקורות החדשות לא הגיבו: '+esc(failed.map(x=>x.label+': '+x.error).join(' | '))+'</div>');
+ }else{
+  const details=results.map(x=>x.label+': '+(x.error||'לא נמצאו כתבות')).join(' | ');
+  box.innerHTML='<div class="empty">לא התקבלו כתבות. פירוט בדיקת החיבור: '+esc(details)+'</div>';
+  newsLoaded=false;
  }
- try{
-  await getNews('https://finnhub.io/api/v1/news?category=general');
-  await getNews('https://finnhub.io/api/v1/news?category=merger');
-  const selected=[...new Set(symbols)].slice(0,10);
-  for(const sym of selected)await getNews('https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to);
-  const seen=new Set(),items=all.filter(a=>{
-   const k=a.url||a.id;if(!a.headline||!a.url||seen.has(k))return false;seen.add(k);return true;
-  }).sort((a,b)=>(b.datetime||0)-(a.datetime||0)).slice(0,35);
-  if(items.length){
-   box.innerHTML=items.map(a=>{
-    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
-    const related=a.related?'<span> • '+esc(a.related)+'</span>':'';
-    const summary=a.summary?'<div class="explain">'+esc(a.summary)+'</div>':'<div class="explain">כותרת חדשותית ממקור חיצוני. מומלץ לקרוא את הכתבה המלאה ולוודא את הפרטים.</div>';
-    return '<div class="card news-card"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div>'+summary+'<div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
-   }).join('');
-   newsLoaded=true;
-   box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • חדשות שוק וחדשות על '+[...new Set(symbols)].slice(0,10).join(', ')+' • עדכון '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
-  }else{
-   const detail=errors.length?[...new Set(errors)].join(' • '):'Finnhub לא החזיר כתבות בטווח שנבדק.';
-   box.innerHTML='<div class="empty">לא התקבלו כתבות. '+esc(detail)+' בדוק שמפתח Finnhub שמור בהגדרות ונסה שוב.</div>';
-   newsLoaded=false;
-  }
- }finally{btn.disabled=false;btn.textContent='רענן חדשות ↻';}
+ btn.disabled=false;btn.textContent='רענן חדשות ↻';
 }
 
 async function loadTrials(){
