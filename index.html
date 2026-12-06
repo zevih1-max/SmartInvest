@@ -485,21 +485,15 @@ async function translateEventCards(items){
  await Promise.all(workers);
  renderEvents();
 }
-function eventStockCode(x){
- const raw=((x.title||'')+' '+(x.explanation||'')+' '+(x.summaryHe||'')).toUpperCase();
- if(/\bANTHROPIC\b/.test(raw))return 'ANT';
- const normalized=' '+raw.replace(/[^A-Z0-9.-]+/g,' ')+' ';
- for(const value of (Array.isArray(symbols)?symbols:[])){
-  const code=String(value||'').toUpperCase();
-  if(code&&normalized.includes(' '+code+' '))return code;
- }
- const explicit=String(x.symbol||'').toUpperCase().match(/^[A-Z][A-Z0-9.-]{0,7}$/);
- return explicit?explicit[0]:'לא זוהה קוד';
+function eventCandidateTicker(x){
+ const raw=String([x.symbol||'',x.title||'',x.explanation||'',x.summaryHe||''].join(' ')).toUpperCase();
+ const found=new Set();
+ for(const m of raw.matchAll(/\b(?:NASDAQ|NYSE|AMEX|NYSEAMERICAN)\s*[:\-]\s*([A-Z][A-Z0-9.-]{0,7})\b/g))found.add(m[1]);
+ for(const m of raw.matchAll(/\$([A-Z]{1,5})\b/g))found.add(m[1]);
+ return [...found].filter(code=>!symbols.map(v=>String(v).toUpperCase()).includes(code));
 }
-function renderEvents(){
- const filter=$('eventFilter').value;
- const items=eventCache.filter(x=>filter==='all'||x.category===filter);
- $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.titleHe||x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain"><strong>תקציר בעברית:</strong> '+esc(x.summaryHe||'התקציר בעברית עדיין נטען…')+'</div><div class="explain"><strong>למה זה חשוב?</strong> '+esc(x.whyHe||eventWhyImportant(x))+'</div><div class="explain"><strong>קוד המניה:</strong> <span class="tag">'+esc(eventStockCode(x))+'</span></div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים מתוזמנים ב-48 השעות הקרובות.</div>';
+function eventStockCode(x){
+ return eventCandidateTicker(x).join(', ')||'לא זוהה סימול ציבורי';
 }
 function upcomingEventDate(text, now, horizon){
  const t=String(text||'').toLowerCase();
@@ -522,8 +516,8 @@ function upcomingEventDate(text, now, horizon){
 }
 async function scanEvents(){
  const btn=$('scanEvents'),box=$('eventList');btn.disabled=true;btn.textContent='סורק…';
- box.innerHTML='<div class="empty">מחפש אירועים מתוכננים ל-48 השעות הקרובות…</div>';
- $('eventStatus').textContent='מוצגים רק אירועים עם תאריך עתידי ברור. כתבות ישנות ללא מועד קרוב לא יוצגו.';
+ box.innerHTML='<div class="empty">מחפש אירועים רפואיים וטכנולוגיים בחברות שאינן בתיק…</div>';
+ $('eventStatus').textContent='מתמקד באירועים מתוכננים, ניסויים קליניים וקטליזטורים רגולטוריים. מניות התיק מסוננות.';
  const now=new Date(),horizon=new Date(now.getTime()+48*60*60*1000);
  const from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10),to=horizon.toISOString().slice(0,10);
  const fields=['StartDate','PrimaryCompletionDate','CompletionDate'];
@@ -534,27 +528,19 @@ async function scanEvents(){
   catch(e){return {type:'trials',field,error:String(e)};}
  });
  if(key()){
-  const syms=[...new Set(symbols)].slice(0,8);
   const urls=[
-   {label:'חדשות שוק',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(key())},
-   {label:'עסקאות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(key())},
-   ...syms.map(symbol=>({label:symbol,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(symbol)+'&from='+from+'&to='+new Date(now.getTime()).toISOString().slice(0,10)+'&token='+encodeURIComponent(key()),symbol}))
+   {label:'חדשות שוק רפואיות',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(key())},
+   {label:'עסקאות רפואיות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(key())}
   ];
-  pending.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
+  pending.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
  }
- if(key()){
-  const syms=[...new Set(symbols)];
-  const urls=[
-   {label:'חדשות שוק',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(key())},
-   {label:'עסקאות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(key())},
-   ...syms.map(symbol=>({label:symbol,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(symbol)+'&from='+from+'&to='+new Date(now.getTime()).toISOString().slice(0,10)+'&token='+encodeURIComponent(key()),symbol}))
-  ];
-  pending.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
- }
- const gdeltBase='https://api.gdeltproject.org/api/v2/doc/doc?mode=ArtList&format=json&maxrecords=20&sort=DateDesc&timespan=7d&query=';
- const eventTerms='(FDA OR "clinical trial" OR "Phase 2" OR "Phase 3" OR results OR decision OR conference OR presentation OR launch OR earnings OR approval)';
- const eventQueries=[...new Set(symbols)].map(symbol=>({label:'אירועי רשת פתוחה – '+symbol,symbol,query:'"'+companySearchName(symbol)+'" '+eventTerms}));
- eventQueries.push({label:'אירועים רפואיים וטכנולוגיים ברשת',symbol:'',query:eventTerms});
+ const gdeltBase='https://api.gdeltproject.org/api/v2/doc/doc?mode=ArtList&format=json&maxrecords=30&sort=DateDesc&timespan=7d&query=';
+ const eventQueries=[
+  {label:'ניסויים ותוצאות קליניות',query:'("clinical trial" OR "Phase 2" OR "Phase 3" OR topline OR "trial results" OR "primary endpoint")'},
+  {label:'FDA והחלטות רגולטוריות',query:'(FDA OR PDUFA OR "FDA decision" OR "FDA approval" OR "complete response letter" OR "breakthrough therapy")'},
+  {label:'כנסים רפואיים ונתוני מחקר',query:'(biotech OR biopharma) AND (conference OR presentation OR "data presentation" OR "clinical data")'},
+  {label:'אירועים טכנולוגיים מתוכננים',query:'(semiconductor OR quantum OR robotics OR "artificial intelligence") AND (launch OR demonstration OR conference OR announcement OR presentation)'}
+ ];
  pending.push(...eventQueries.map(async item=>{
   try{
    const r=await fetch(gdeltBase+encodeURIComponent(item.query),{cache:'no-store'}),raw=await r.text();
@@ -563,23 +549,27 @@ async function scanEvents(){
    const items=(Array.isArray(data.articles)?data.articles:[]).map(a=>{
     const m=String(a.seendate||'').match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
     const datetime=m?Math.floor(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000):0;
-    return {headline:a.title||'',summary:'',url:a.url||'',datetime,source:'רשת פתוחה · '+(a.domain||'GDELT'),related:item.symbol};
+    return {headline:a.title||'',summary:'',url:a.url||'',datetime,source:'רשת פתוחה · '+(a.domain||'GDELT'),related:''};
    });
-   return {type:'news',label:item.label,symbol:item.symbol,items};
+   return {type:'news',label:item.label,items};
   }catch(e){return {type:'news',label:item.label,error:String(e)};}
  }));
  const results=await Promise.all(pending),seen=new Set(),events=[];
  for(const result of results){
   if(result.type==='trials'){
    for(const study of result.items||[]){
-    const p=study.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},design=p.designModule||{},n=id.nctId||'';
+    const p=study.protocolSection||{},id=p.identificationModule||{},st=p.statusModule||{},design=p.designModule||{},sponsor=p.sponsorCollaboratorsModule||{},n=id.nctId||'';
     if(!n)continue;
     const dateField=result.field==='StartDate'?'studyStartDateStruct':result.field==='PrimaryCompletionDate'?'primaryCompletionDateStruct':'completionDateStruct';
     const rawDate=st[dateField]?.date||'',eventDate=upcomingEventDate(rawDate,now,horizon);
     if(!eventDate)continue;
+    const issuer=sponsor.leadSponsor?.name||'',combined=(id.briefTitle||'')+' '+issuer;
+    const probe={title:combined,explanation:issuer};
+    const tickers=eventCandidateTicker(probe);
+    if(!tickers.length)continue;
     const k='ct:'+n+':'+result.field;if(seen.has(k))continue;seen.add(k);
     const milestone=result.field==='StartDate'?'תחילת ניסוי מתוכננת':result.field==='PrimaryCompletionDate'?'מועד השלמת שלב עיקרי מתוכנן':'מועד השלמת ניסוי מתוכנן';
-    events.push({sortDate:eventDate.getTime(),category:'clinical',categoryLabel:milestone,impact:'בינוני',impactText:'זהו מועד מתוכנן הרשום במאגר, והוא עשוי להשתנות. אין פירושו שתוצאות הניסוי יתפרסמו בתאריך זה.',title:id.briefTitle||'ניסוי רפואי',source:'ClinicalTrials.gov',date:eventDate.toLocaleDateString('he-IL'),symbol:'',url:'https://clinicaltrials.gov/study/'+encodeURIComponent(n),explanation:'מועד מתוכנן במאגר: '+milestone+'. סטטוס: '+(st.overallStatus||'לא צוין')+'. שלב: '+((design.phases||[]).join(', ')||'לא צוין')+'.'});
+    events.push({sortDate:eventDate.getTime(),category:'clinical',categoryLabel:milestone,impact:'גבוה',impactText:'מועד מתוכנן הרשום ב-ClinicalTrials.gov; אינו מבטיח פרסום תוצאות בתאריך זה.',title:id.briefTitle||'ניסוי רפואי',source:'ClinicalTrials.gov',date:eventDate.toLocaleDateString('he-IL'),symbol:tickers[0],url:'https://clinicaltrials.gov/study/'+encodeURIComponent(n),explanation:'החברה/הגורם המממן: '+issuer+'. '+milestone+'. סטטוס: '+(st.overallStatus||'לא צוין')+'. שלב: '+((design.phases||[]).join(', ')||'לא צוין')+'.'});
    }
   }else if(result.type==='news'){
    for(const a of result.items||[]){
@@ -588,19 +578,22 @@ async function scanEvents(){
     const published=Number(a.datetime||0);
     if(!published||published<Math.floor((now.getTime()-7*86400000)/1000)||published>Math.floor((now.getTime()+86400000)/1000))continue;
     const eventDate=upcomingEventDate(combined,now,horizon);if(!eventDate)continue;
+    const tickers=eventCandidateTicker({title,explanation:summary,summaryHe:summary, symbol:a.related||''});
+    if(!tickers.length)continue;
     const k='url:'+a.url;if(seen.has(k))continue;seen.add(k);
-    events.push({sortDate:eventDate.getTime(),category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||'Finnhub',date:'מועד האירוע: '+eventDate.toLocaleDateString('he-IL'),symbol:result.symbol||a.related||'',url:a.url,explanation:summary||'נמצאה התייחסות למועד עתידי בכותרת או בתקציר. יש לוודא את השעה והפרטים במקור המקורי.'});
+    events.push({sortDate:eventDate.getTime(),category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||result.label||'מקור חדשות',date:'מועד האירוע: '+eventDate.toLocaleDateString('he-IL'),symbol:tickers[0],url:a.url,explanation:summary||'נמצאה התייחסות למועד עתידי בכותרת או בתקציר. יש לוודא את הפרטים במקור המקורי.'});
    }
   }
  }
  eventCache=events.sort((a,b)=>a.sortDate-b.sortDate).slice(0,70);
  eventCache.forEach(x=>{x.whyHe=eventWhyImportant(x);});
  renderEvents();
- if(eventCache.length){$('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים. מתרגם תקצירים לעברית…';await translateEventCards(eventCache);}
+ if(eventCache.length){$('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים בחברות שאינן בתיק. מתרגם תקצירים לעברית…';await translateEventCards(eventCache);}
  const failed=results.filter(x=>x.error);
- $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' אירועים ל-48 השעות הקרובות • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע אירועים מאומתים עם מועד ב-48 השעות הקרובות.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
+ $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' אירועים מתוזמנים בחברות שאינן בתיק ל-48 השעות הקרובות • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע אירועים מאומתים עם תאריך ברור וסימול מניה ציבורית שאינה בתיק ב-48 השעות הקרובות.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
  btn.disabled=false;btn.textContent='סרוק שוב ↻';
 }
+
 async function loadTrials(){
  const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}
  const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';
