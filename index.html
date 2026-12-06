@@ -70,7 +70,8 @@ const key=()=>localStorage.getItem('si_finnhub_key')||'';
 const RADAR_UNIVERSE=['AAPL','NVDA','AMZN','MSFT','META','GOOGL','AVGO','TSLA','AMD','NFLX','PLTR','MU','ARM','INTC','QCOM','AMAT','LRCX','KLAC','MRVL','PANW','CRWD','DDOG','NET','SNOW','HOOD','COIN','MSTR','IONQ','QBTS','RGTI','MRNA','BNTX','VKTX','RXRX','TEM','HIMS','SOFI','AFRM','APP','ASTS','CAVA','SMCI','ADBE','CSCO','AMGN','SMMT','PCVX'];
 let radarSocket=null,radarSymbols=[],radarTrades=new Map(),radarLastRender=0,radarReconnectTimer=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();}));
+let newsLoaded=false;
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();if(b.dataset.tab==='news'&&!newsLoaded)loadNews();}));
 function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();}
 function renderEmpty(){
  $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
@@ -189,15 +190,45 @@ function renderLiveRadar(){
  $('radarStatus').textContent=status+' • '+radarSymbols.length+' מניות בסריקה • '+leaders.length+' מועמדות חיוביות עם חלון שעה מלא • '+warming+' עדיין באיסוף. הסריקה אינה כוללת את כל מניות נאסד״ק.';
 }
 
+
 async function loadNews(){
- const box=$('newsList');box.innerHTML='<div class="empty">מחפש פרסומים…</div>';
+ const box=$('newsList'),btn=$('loadNews');
+ box.innerHTML='<div class="empty">מחפש חדשות מהשבוע האחרון…</div>';
+ btn.disabled=true;btn.textContent='טוען…';
+ const qs=[
+  'NASDAQ biotech clinical trial FDA results',
+  'NASDAQ technology artificial intelligence semiconductor earnings contract',
+  'NASDAQ company acquisition merger partnership shares'
+ ];
+ const all=[],errors=[];
  try{
-  const qs=['NASDAQ biotech clinical trial results','technology company contract partnership acquisition','stock company breakthrough research'],all=[];
-  for(const q of qs){const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=8';const r=await fetch(u);if(r.ok){const j=await r.json();(j.articles||[]).forEach(a=>all.push(a));}}
-  const seen=new Set(),items=all.filter(a=>{const k=a.url||a.title;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,18);
-  box.innerHTML=items.length?items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'')+'</div></a><div class="explain">כותרת שנאספה ממקור חיצוני. יש לבדוק את הכתבה המלאה, את החברה הרלוונטית ואת אמינות הדיווח.</div></div>').join(''):'<div class="empty">לא נמצאו כתבות כרגע. נסה שוב מאוחר יותר.</div>';
- }catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון חדשות כרגע. ייתכן שמקור הנתונים חסום או לא זמין.</div>';}
+  for(const q of qs){
+   const u='https://api.gdeltproject.org/api/v2/doc/doc?query='+encodeURIComponent(q)+'&mode=ArtList&format=json&sort=DateDesc&maxrecords=12&timespan=7d';
+   try{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+    let r;
+    try{r=await fetch(u,{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(timer);}
+    if(!r.ok){errors.push('HTTP '+r.status);continue;}
+    const raw=await r.text();
+    let j;try{j=JSON.parse(raw);}catch(e){errors.push('תשובת מקור לא תקינה');continue;}
+    if(Array.isArray(j.articles))j.articles.forEach(a=>all.push(a));
+   }catch(e){errors.push(e.name==='AbortError'?'פג זמן ההמתנה':'שגיאת חיבור');}
+  }
+  const seen=new Set(),items=all.filter(a=>{
+   const k=a.url||a.title;if(!a.title||!a.url||seen.has(k))return false;seen.add(k);return true;
+  }).sort((a,b)=>String(b.seendate||'').localeCompare(String(a.seendate||''))).slice(0,25);
+  if(items.length){
+   box.innerHTML=items.map(a=>'<div class="card news-card"><a href="'+esc(a.url)+'" target="_blank" rel="noopener"><div class="news-title">'+esc(a.title)+'</div><div class="news-meta">'+esc(a.domain||'מקור חיצוני')+' • '+esc(a.seendate||'תאריך לא צוין')+'</div></a><div class="explain">כותרת חדשותית מהשבוע האחרון. יש לפתוח את המקור ולוודא שהדיווח אמין, עדכני ורלוונטי לחברה.</div></div>').join('');
+   $('quoteStatus').textContent='';
+   newsLoaded=true;
+   $('newsList').insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' פרסומים • עדכון אחרון: '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+  }else{
+   box.innerHTML='<div class="empty">לא התקבלו כתבות ממקור החדשות. '+(errors.length?'פירוט: '+esc([...new Set(errors)].join(', ')):'ייתכן שאין תוצאות בטווח השבוע האחרון.')+' נסה לרענן בעוד כמה דקות.</div>';
+   newsLoaded=false;
+  }
+ }finally{btn.disabled=false;btn.textContent='רענן חדשות ↻';}
 }
+
 async function loadTrials(){
  const q=$('trialQuery').value.trim();if(!q){$('trialList').innerHTML='<div class="empty">כתוב שם חברה, תרופה או תחום מחקר.</div>';return;}
  const box=$('trialList');box.innerHTML='<div class="empty">מחפש במאגר ClinicalTrials.gov…</div>';
