@@ -74,7 +74,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <div class="card"><div class="news-title">חיבור Finnhub</div><p class="explain">כדי להציג מחירי מניות, הזן כאן מפתח API חדש מחשבון Finnhub שלך. המפתח נשמר במכשיר הזה בלבד בדפדפן, ולא בקובצי GitHub. עם זאת, כל מפתח שמוזן באפליקציית דפדפן חשוף למשתמש במכשיר ולכן אינו תחליף לשרת מאובטח.</p>
 <label for="apiKey">מפתח Finnhub</label><input id="apiKey" type="password" placeholder="הדבק כאן מפתח API חדש">
 <div class="actions"><button id="saveKey">שמור במכשיר</button><button id="clearKey" class="secondary">מחק מפתח</button></div><div class="status" id="keyStatus">לא הוגדר מפתח.</div></div>
-<div class="warning"><b>אבטחת חשבון:</b> המפתחות שנשלחו בעבר בשיחה נחשפו. מומלץ לבטל אותם ב-Finnhub ולהפיק מפתח חדש. אל תשלח אותו כאן בצ׳אט.</div>
+<div class="card"><div class="news-title">Google Finance – חיפוש והיסטוריית מסחר</div><p class="explain">החיבור נעשה דרך ספק API חיצוני שמחזיר נתונים מעמודי Google Finance, ולא דרך API רשמי של Google. אפשר להתחיל עם 100 קריאות חינמיות חד-פעמיות; כל חיפוש או בקשת היסטוריה מוצלחת צורכים קרדיט אחד. המפתח נשמר במכשיר בלבד.</p><label for="googleFinanceKey">מפתח API של Perceptlayer</label><input id="googleFinanceKey" type="password" placeholder="הדבק כאן מפתח API"><div class="actions"><button id="saveGoogleFinanceKey">שמור מפתח</button><button id="clearGoogleFinanceKey" class="secondary">מחק מפתח</button></div><div class="status" id="googleFinanceKeyStatus">לא הוגדר מפתח Google Finance.</div><label for="googleFinanceSearch" style="display:block;margin-top:12px">חיפוש מניה לפי שם או סימול</label><div class="formrow"><input id="googleFinanceSearch" placeholder="למשל Target או TGT"><button id="googleFinanceSearchBtn">חפש</button></div><div id="googleFinanceResults" class="status">תוצאות החיפוש והיסטוריית המסחר יוצגו כאן.</div></div><div class="warning"><b>אבטחת חשבון:</b> המפתחות שנשלחו בעבר בשיחה נחשפו. מומלץ לבטל אותם ב-Finnhub ולהפיק מפתח חדש. אל תשלח אותו כאן בצ׳אט.</div>
 <div class="card"><div class="news-title">מה עובד כרגע?</div><p class="explain">מחירי מניות דרך Finnhub; רדאר מומנטום חי; חדשות; סריקת אירועים מ-ClinicalTrials.gov וחדשות Finnhub. הרדאר פועל כשהאפליקציה פתוחה ואוסף נתונים מכאן ולהבא. אין עדיין סריקה של כל מניות נאסד״ק או התראות כשהאפליקציה סגורה.</p></div>
 </section>
 </main>
@@ -310,6 +310,66 @@ function renderLiveRadar(){
 
 
 
+const googleFinanceKey=()=>localStorage.getItem('si_perceptlayer_key')||'';
+async function googleFinanceRequest(path,params){
+ const k=googleFinanceKey();if(!k)throw Error('יש להגדיר מפתח Perceptlayer בהגדרות.');
+ const url=new URL('https://api.perceptlayer.com/v1/google-finance/'+path);
+ Object.entries(params||{}).forEach(([a,b])=>{if(b!==undefined&&b!==null&&b!=='')url.searchParams.set(a,String(b));});
+ const r=await fetch(url.toString(),{headers:{'X-API-Key':k},cache:'no-store'});
+ let data=null;try{data=await r.json();}catch(e){}
+ if(!r.ok)throw Error((data&&data.error&&data.error.message)||('Google Finance API HTTP '+r.status));
+ return data;
+}
+function googleFinanceRows(data){
+ const out=[];
+ const visit=(v)=>{
+  if(!v)return;
+  if(Array.isArray(v)){for(const x of v)visit(x);return;}
+  if(typeof v!=='object')return;
+  const date=v.date||v.datetime||v.timestamp||v.time||v.t;
+  const close=v.close??v.price??v.c??v.close_price;
+  if(date!==undefined&&close!==undefined&&Number.isFinite(Number(close))&&Number(close)>0)out.push({date,close:Number(close),open:Number(v.open??v.o)||null,high:Number(v.high??v.h)||null,low:Number(v.low??v.l)||null,volume:Number(v.volume??v.v)||null});
+  for(const [k,x] of Object.entries(v)){if(x&&typeof x==='object')visit(x);}
+ };
+ visit(data);
+ const unique=new Map();for(const x of out)unique.set(String(x.date),x);
+ return [...unique.values()].sort((a,b)=>new Date(a.date).getTime()-new Date(b.date).getTime());
+}
+function googleFinanceSearchRows(data){
+ const out=[];const seen=new Set();
+ const visit=(v)=>{
+  if(!v)return;if(Array.isArray(v)){v.forEach(visit);return;}if(typeof v!=='object')return;
+  const symbol=v.symbol||v.ticker||v.stock_symbol;
+  if(symbol&&/^[A-Z0-9.^=-]{1,20}$/i.test(String(symbol))&&!seen.has(String(symbol))){seen.add(String(symbol));out.push({symbol:String(symbol).toUpperCase(),exchange:String(v.exchange||v.primary_exchange||''),name:String(v.name||v.company||v.title||symbol)});}
+  Object.values(v).forEach(x=>{if(x&&typeof x==='object')visit(x);});
+ };
+ visit(data);return out;
+}
+async function runGoogleFinanceSearch(){
+ const q=$('googleFinanceSearch').value.trim(),box=$('googleFinanceResults');if(!q)return;
+ box.textContent='מחפש ב-Google Finance…';$('googleFinanceSearchBtn').disabled=true;
+ try{
+  const data=await googleFinanceRequest('search',{q,hl:'en',gl:'us'}),rows=googleFinanceSearchRows(data);
+  if(!rows.length){box.textContent='החיפוש התקבל, אך מבנה התוצאות לא זוהה. תשובת הספק: '+JSON.stringify(data).slice(0,900);return;}
+  box.innerHTML=rows.slice(0,8).map((x,i)=>'<div class="card"><div><b>'+esc(x.name)+'</b> • <span dir="ltr">'+esc(x.symbol)+'</span> '+esc(x.exchange)+'</div><button class="secondary" data-gf-symbol="'+esc(x.symbol)+'" data-gf-exchange="'+esc(x.exchange)+'">הצג היסטוריה</button></div>').join('');
+  box.querySelectorAll('[data-gf-symbol]').forEach(btn=>btn.addEventListener('click',()=>showGoogleFinanceHistory(btn.dataset.gfSymbol,btn.dataset.gfExchange)));
+ }catch(e){box.textContent='שגיאה בחיפוש: '+(e.message||String(e));}
+ finally{$('googleFinanceSearchBtn').disabled=false;}
+}
+async function showGoogleFinanceHistory(symbol,exchange){
+ const box=$('googleFinanceResults');box.textContent='טוען היסטוריית מסחר עבור '+symbol+'…';
+ try{
+  const data=await googleFinanceRequest('historical',{symbol,exchange,range:10,interval:'daily',hl:'en',gl:'us'});
+  const rows=googleFinanceRows(data).slice(-5);
+  if(!rows.length){box.textContent='התקבלה תשובה, אך לא זוהתה בה סדרת מחירי סגירה. תשובת הספק: '+JSON.stringify(data).slice(0,1200);return;}
+  const first=rows[0].close,last=rows[rows.length-1].close,change=(last/first-1)*100;
+  box.innerHTML='<div class="card"><div class="row"><b>'+esc(symbol)+' • חמשת ימי המסחר האחרונים</b><b class="'+(change>=0?'up':'down')+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</b></div><div class="news-meta">מקור: Google Finance דרך Perceptlayer • '+esc(exchange||'בורסה לא צוינה')+'</div>'+rows.map(x=>'<div class="row" style="padding:7px 0;border-top:1px solid var(--line)"><span>'+esc(new Date(x.date).toLocaleDateString('he-IL'))+'</span><b dir="ltr">'+x.close.toFixed(2)+'</b></div>').join('')+'</div>';
+ }catch(e){box.textContent='לא ניתן לקבל היסטוריה: '+(e.message||String(e));}
+}
+$('saveGoogleFinanceKey')?.addEventListener('click',()=>{const v=$('googleFinanceKey').value.trim();if(v)localStorage.setItem('si_perceptlayer_key',v);$('googleFinanceKey').value='';$('googleFinanceKeyStatus').textContent=v?'מפתח Google Finance נשמר במכשיר.':'לא הוזן מפתח.';});
+$('clearGoogleFinanceKey')?.addEventListener('click',()=>{localStorage.removeItem('si_perceptlayer_key');$('googleFinanceKeyStatus').textContent='מפתח Google Finance נמחק מהמכשיר.';});
+$('googleFinanceSearchBtn')?.addEventListener('click',runGoogleFinanceSearch);
+$('googleFinanceSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter')runGoogleFinanceSearch();});
 async function showStockPerformance(symbol){
  const code=String(symbol||'').toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,7}$/.test(code))return;
  let modal=document.getElementById('stockPerformanceModal');
