@@ -201,6 +201,38 @@ function renderLiveRadar(){
 
 
 
+async function translateNewsText(text){
+ const original=String(text||'').replace(/\s+/g,' ').trim().slice(0,420);
+ if(!original)return 'המקור לא כלל תקציר טקסטואלי.';
+ const cacheKey='si_he_translation_'+original;
+ const cached=localStorage.getItem(cacheKey);if(cached)return cached;
+ try{
+  const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(original)+'&langpair=en|he';
+  const r=await fetch(url,{cache:'force-cache'});if(!r.ok)throw Error('translation HTTP '+r.status);
+  const j=await r.json(),translated=j&&j.responseData&&j.responseData.translatedText;
+  if(!translated||j.responseStatus!==200)throw Error('translation unavailable');
+  const clean=String(translated).replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&').trim();
+  if(clean)localStorage.setItem(cacheKey,clean);
+  return clean||'לא התקבל תרגום תקין.';
+ }catch(e){return 'לא הצלחנו כרגע לתרגם את התקציר אוטומטית. אפשר לקרוא את הכתבה המקורית בקישור.';}
+}
+function explainNewsImportance(a){
+ const text=((a.headline||'')+' '+(a.summary||'')).toLowerCase();
+ const related=String(a.related||'').toUpperCase().split(/[,\s;]+/).filter(Boolean);
+ const matched=related.filter(s=>symbols.includes(s));
+ let reason='';
+ if(/phase 3|phase iii|phase 2|phase ii|clinical trial|trial results|topline|primary endpoint|efficacy|safety data|patient/.test(text))reason='הכתבה נוגעת לניסוי קליני או לתוצאות רפואיות. תוצאות חיוביות או שליליות עשויות לשנות את הערכת הסיכוי של התרופה, אך חשוב לבדוק את נתוני היעילות והבטיחות ואת שלב הניסוי.';
+ else if(/fda|approved|approval|clearance|pdufa|nda |bla |regulatory|breakthrough therapy/.test(text))reason='מדובר בעדכון רגולטורי או בהחלטת FDA. אישור, דחייה או עיכוב עשויים להשפיע מהותית על לוח הזמנים והפוטנציאל המסחרי של החברה.';
+ else if(/earnings|revenue|profit|loss|guidance|forecast|quarterly results|financial results/.test(text))reason='הכתבה עשויה להשפיע על ציפיות המשקיעים לגבי הכנסות, רווחיות או תחזית החברה. כדאי להשוות את הנתונים לתחזיות ולא רק לכותרת.';
+ else if(/acquisition|acquire|merger|buyout|partnership|collaboration|license agreement|contract|supply agreement/.test(text))reason='הכתבה עוסקת בעסקה, שותפות או חוזה שעשויים לשנות את ההכנסות, ההוצאות או התוכנית העסקית של החברה. היקף העסקה ותנאיה הם הפרטים החשובים.';
+ else if(/launch|unveil|release|new product|product launch|commercial/.test(text))reason='מדובר בהשקה או בפיתוח מוצר. החשיבות תלויה ביכולת להפוך את ההכרזה למכירות, באימוץ מצד לקוחות ובתרומה להכנסות.';
+ else if(/patent|technology|artificial intelligence|\bai\b|chip|semiconductor|quantum/.test(text))reason='מדובר בהתפתחות טכנולוגית שעשויה לחזק את היתרון התחרותי של החברה, אך ההשפעה העסקית תלויה ביישום, בביקוש ובהכנסות בפועל.';
+ else reason='הכתבה עשויה לספק מידע חדש על פעילות החברה או על הסביבה העסקית שלה. לפי הכותרת והתקציר בלבד אי אפשר לקבוע אם תהיה לכך השפעה מהותית על המניה.';
+ if(matched.length)reason='הידיעה משויכת למניית מעקב שלך ('+matched.join(', ')+'). '+reason;
+ else if(a.related)reason='הידיעה משויכת לסימול '+String(a.related).toUpperCase()+'. '+reason;
+ const tone=/failed|missed|halted|terminated|suspended|rejected|recall|cuts guidance|downgrade/.test(text)?'בכותרת מופיעים סימנים אפשריים להתפתחות שלילית. ':/positive|beat estimates|raises guidance|approved|approval|met primary|successful|record revenue/.test(text)?'בכותרת מופיעים סימנים אפשריים להתפתחות חיובית. ':'';
+ return tone+reason+' זו הערכת חשיבות כללית לפי טקסט הכתבה, לא תחזית לתנועת המניה.';
+}
 async function loadNews(){
  const box=$('newsList'),btn=$('loadNews'),token=key();
  box.innerHTML='<div class="empty">מתחבר לחדשות Finnhub…</div>';
@@ -215,8 +247,7 @@ async function loadNews(){
  ];
  const results=await Promise.all(requests.map(async item=>{
   try{
-   const r=await fetch(item.url,{cache:'no-store'});
-   const raw=await r.text();
+   const r=await fetch(item.url,{cache:'no-store'});const raw=await r.text();
    if(!r.ok)return {label:item.label,error:'HTTP '+r.status+' '+raw.slice(0,120)};
    let data;try{data=JSON.parse(raw);}catch(e){return {label:item.label,error:'תשובה אינה JSON תקין'};}
    if(!Array.isArray(data))return {label:item.label,error:'מבנה תשובה לא צפוי'};
@@ -224,26 +255,35 @@ async function loadNews(){
   }catch(e){return {label:item.label,error:(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'שגיאת רשת / CORS')};}
  }));
  const all=results.flatMap(x=>x.items||[]);
- const seen=new Set(),items=all.filter(a=>{const k=a.url||a.id;if(!a.headline||!a.url||seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>(b.datetime||0)-(a.datetime||0)).slice(0,35);
+ const seen=new Set(),items=all.filter(a=>{const k=a.url||a.id;if(!a.headline||!a.url||seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>(b.datetime||0)-(a.datetime||0)).slice(0,15);
  if(items.length){
-  box.innerHTML=items.map(a=>{
+  box.innerHTML=items.map((a,i)=>{
    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
    const related=a.related?'<span> • '+esc(a.related)+'</span>':'';
-   const summary=a.summary?'<div class="explain">'+esc(a.summary)+'</div>':'<div class="explain">כותרת חדשותית ממקור חיצוני. מומלץ לקרוא את הכתבה המלאה.</div>';
-   return '<div class="card news-card"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div>'+summary+'<div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
+   return '<div class="card news-card" id="news-card-'+i+'"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div><div class="explain" id="news-summary-'+i+'"><b>תקציר בעברית:</b> מתרגם את פרטי הכתבה…</div><div class="explain" id="news-why-'+i+'"><b>למה זה חשוב?</b> מנתח את הנושא…</div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
   }).join('');
   newsLoaded=true;
-  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • עדכון '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • מוצגות עד 15 כתבות כדי לאפשר תרגום לכל אחת • עדכון '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+  let cursor=0;
+  const workers=Array.from({length:3},async()=>{
+   while(cursor<items.length){
+    const i=cursor++,a=items[i];
+    const sourceText=(a.summary||a.headline||'').slice(0,420);
+    const translated=await translateNewsText(sourceText);
+    const summaryEl=$('news-summary-'+i),whyEl=$('news-why-'+i);
+    if(summaryEl)summaryEl.innerHTML='<b>תקציר בעברית:</b> '+esc(translated);
+    if(whyEl)whyEl.innerHTML='<b>למה זה חשוב?</b> '+esc(explainNewsImportance(a));
+   }
+  });
+  await Promise.all(workers);
   const failed=results.filter(x=>x.error);
   if(failed.length)box.insertAdjacentHTML('beforeend','<div class="empty">חלק ממקורות החדשות לא הגיבו: '+esc(failed.map(x=>x.label+': '+x.error).join(' | '))+'</div>');
  }else{
   const details=results.map(x=>x.label+': '+(x.error||'לא נמצאו כתבות')).join(' | ');
-  box.innerHTML='<div class="empty">לא התקבלו כתבות. פירוט בדיקת החיבור: '+esc(details)+'</div>';
-  newsLoaded=false;
+  box.innerHTML='<div class="empty">לא התקבלו כתבות. פירוט בדיקת החיבור: '+esc(details)+'</div>';newsLoaded=false;
  }
  btn.disabled=false;btn.textContent='רענן חדשות ↻';
 }
-
 function eventClassify(text){
  const t=String(text||'').toLowerCase();
  const clinical=/clinical trial|phase [123]|phase [i123]|topline|primary endpoint|efficacy|safety data|patient enrollment|study results|trial results|clinical data|randomized|biotech|biopharma|therapeutic|vaccine|drug candidate|trial/.test(t);
