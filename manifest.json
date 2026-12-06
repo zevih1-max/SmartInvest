@@ -1,0 +1,13 @@
+{
+  "name": "SmartInvest - רדאר השקעות",
+  "short_name": "SmartInvest",
+  "description": "מעקב מניות, חדשות ואירועים",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080d19",
+  "theme_color": "#0b1020",
+  "icons": []
+}
