@@ -300,10 +300,28 @@ function eventClassify(text){
 function eventCategoryLabel(c){return ({clinical:'ניסוי ותוצאות רפואיות',fda:'FDA ותרופות',tech:'טכנולוגיה ופיתוח',business:'עסקה או הסכם',other:'חדשות כלליות'})[c]||'אירוע';}
 function eventImpactLabel(x){return x.negative?'אפשרות להשפעה שלילית':x.positive?'אפשרות להשפעה חיובית':'השפעה לא ברורה';}
 let eventCache=[];
+function eventWhyImportant(x){
+ if(x.category==='clinical')return 'חשוב לעקוב כי מועד של ניסוי עשוי לסמן התקדמות בפיתוח תרופה, אך מועד מתוכנן אינו אומר שהתוצאות יפורסמו או שהניסוי הצליח.';
+ if(x.category==='fda')return 'החלטת רגולטור עשויה להשפיע על האפשרות לשווק את התרופה, על לוח הזמנים ועל הפוטנציאל המסחרי של החברה.';
+ if(x.category==='tech')return 'ההתפתחות עשויה להשפיע על היתרון הטכנולוגי והתחרותי של החברה. המשמעות העסקית תלויה ביישום וביכולת לייצר הכנסות.';
+ if(x.category==='business')return 'עסקה או שותפות עשויות להשפיע על ההכנסות, המימון או התוכנית העסקית. חשוב לבדוק את התנאים והיקף ההסכם.';
+ return 'האירוע עשוי לספק מידע חדש על החברה או התחום. יש לבדוק את הפרטים במקור לפני שמסיקים מסקנות.';
+}
+async function translateEventCards(items){
+ const queue=items.slice(),workers=Array.from({length:Math.min(3,queue.length)},async()=>{
+  while(queue.length){
+   const x=queue.shift();
+   x.titleHe=await translateNewsText(x.title);
+   x.summaryHe=await translateNewsText(x.explanation||x.title);
+   x.whyHe=eventWhyImportant(x);
+  }
+ });
+ await Promise.all(workers);
+}
 function renderEvents(){
  const filter=$('eventFilter').value;
  const items=eventCache.filter(x=>filter==='all'||x.category===filter);
- $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain">'+esc(x.explanation)+'</div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים מתוזמנים ב-48 השעות הקרובות.</div>';
+ $('eventList').innerHTML=items.length?items.map(x=>'<div class="card"><div class="row"><div class="news-title">'+esc(x.titleHe||x.title)+'</div><span class="tag">'+esc(x.impact==='גבוה'?'חשיבות גבוהה':'חשיבות בינונית')+'</span></div><div class="news-meta">'+esc(x.categoryLabel)+' • '+esc(x.source)+' • '+esc(x.date||'תאריך לא צוין')+(x.symbol?' • '+esc(x.symbol):'')+'</div><div class="explain"><strong>תקציר בעברית:</strong> '+esc(x.summaryHe||'התקציר בעברית עדיין נטען…')+'</div><div class="explain"><strong>למה זה חשוב?</strong> '+esc(x.whyHe||eventWhyImportant(x))+'</div><div class="news-meta">'+esc(x.impactText)+'</div><div class="actions"><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">למקור המקורי ↗</a></div></div>').join(''):'<div class="empty">לא נמצאו אירועים מתוזמנים ב-48 השעות הקרובות.</div>';
 }
 function upcomingEventDate(text, now, horizon){
  const t=String(text||'').toLowerCase();
@@ -372,7 +390,9 @@ async function scanEvents(){
   }
  }
  eventCache=events.sort((a,b)=>a.sortDate-b.sortDate).slice(0,70);
+ eventCache.forEach(x=>{x.whyHe=eventWhyImportant(x);});
  renderEvents();
+ if(eventCache.length){$('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים. מתרגם תקצירים לעברית…';await translateEventCards(eventCache);}
  const failed=results.filter(x=>x.error);
  $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' אירועים ל-48 השעות הקרובות • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע אירועים מאומתים עם מועד ב-48 השעות הקרובות.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
  btn.disabled=false;btn.textContent='סרוק שוב ↻';
