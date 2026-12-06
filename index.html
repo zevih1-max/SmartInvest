@@ -52,13 +52,13 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <section id="news" class="section">
 <div class="heading"><h2>איתור הזדמנויות במניות חדשות</h2><button id="loadNews" class="secondary">סרוק הזדמנויות</button></div>
 <p class="hint">החיפוש מתמקד בחברות ציבוריות שאינן בתיק שלך. נסרקות חדשות על ניסויים רפואיים, FDA, AI, שבבים, חוזים, עסקאות ודוחות. מניות שכבר בתיק מסוננות החוצה.</p>
-<div class="warning">המטרה היא לגלות מניות חדשות שעשויות להגיב לחדשות מהותיות. יוצגו רק כתבות שבהן זוהה סימול מניה באופן מפורש; דירוג הפוטנציאל הוא סינון ראשוני ולא תחזית או המלצת קנייה.</div>
+<div class="warning">המטרה היא לגלות מניות חדשות שעשויות להגיב לחדשות מהותיות. הסריקה מזהה חברות גם לפי שם החברה ולא רק לפי סימול בכותרת; דירוג הפוטנציאל הוא סינון ראשוני ולא תחזית או המלצת קנייה.</div>
 <div id="newsList"><div class="empty">לחץ על ״סרוק הזדמנויות״ כדי לחפש חברות חדשות.</div></div>
 </section>
 <section id="events" class="section">
 <div class="heading"><h2>ניסויים, פריצות דרך ואירועים חריגים</h2><button id="scanEvents" class="secondary">סרוק אירועים ↻</button></div>
 <p class="hint">איתור יזום של תוצאות ניסויים, עדכוני מחקר, הכרזות רפואיות, פיתוחים טכנולוגיים ועסקאות חריגות. המקורות והסיווג מוצגים בכל פריט.</p>
-<div class="warning">הסריקה משלבת ClinicalTrials.gov וחדשות Finnhub. היא אינה מכסה את כל החברות או כל ההודעות לעיתונות. דירוג החשיבות וההשפעה הוא סינון אוטומטי לפי מילות מפתח, לא תחזית מחיר ולא אימות עצמאי של תוכן הכתבה.</div>
+<div class="warning">הסריקה משלבת מאגר ניסויים וחדשות שוק; אירועים מתוזמנים יוצגו בנפרד מדיווחים שאין להם תאריך אירוע מאומת. היא אינה מכסה את כל החברות או כל ההודעות לעיתונות. דירוג החשיבות וההשפעה הוא סינון אוטומטי לפי מילות מפתח, לא תחזית מחיר ולא אימות עצמאי של תוכן הכתבה.</div>
 <div class="formrow" style="margin:10px 0">
 <select id="eventFilter"><option value="all">כל האירועים</option><option value="clinical">ניסויים ותוצאות רפואיות</option><option value="fda">FDA ותרופות</option><option value="tech">טכנולוגיה ו-AI</option><option value="business">עסקאות והסכמים</option></select>
 </div>
@@ -88,6 +88,20 @@ const RADAR_UNIVERSE=['AAPL','NVDA','AMZN','MSFT','META','GOOGL','AVGO','TSLA','
 let radarSocket=null,radarSymbols=[],radarTrades=new Map(),radarLastRender=0,radarReconnectTimer=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let newsLoaded=false;
+const PUBLIC_COMPANY_ALIASES={
+ AAPL:['APPLE'],MSFT:['MICROSOFT'],AMZN:['AMAZON'],GOOGL:['ALPHABET','GOOGLE'],META:['META PLATFORMS','FACEBOOK'],NVDA:['NVIDIA'],AMD:['ADVANCED MICRO DEVICES'],AVGO:['BROADCOM'],TSLA:['TESLA'],INTC:['INTEL'],QCOM:['QUALCOMM'],MU:['MICRON'],ARM:['ARM HOLDINGS'],ORCL:['ORACLE'],IBM:['INTERNATIONAL BUSINESS MACHINES'],CRM:['SALESFORCE'],ADBE:['ADOBE'],NOW:['SERVICENOW'],PLTR:['PALANTIR'],SMCI:['SUPER MICRO COMPUTER'],TSM:['TAIWAN SEMICONDUCTOR'],ASML:['ASML'],AMAT:['APPLIED MATERIALS'],LRCX:['LAM RESEARCH'],KLAC:['KLA'],MRVL:['MARVELL'],ANET:['ARISTA NETWORKS'],NFLX:['NETFLIX'],DIS:['WALT DISNEY','DISNEY'],UBER:['UBER'],SHOP:['SHOPIFY'],COIN:['COINBASE'],HOOD:['ROBINHOOD'],MSTR:['STRATEGY','MICROSTRATEGY'],IONQ:['IONQ'],QBTS:['D-WAVE','D WAVE QUANTUM'],RGTI:['RIGETTI'],ASTS:['AST SPACEMOBILE'],RKLB:['ROCKET LAB'],
+ LLY:['ELI LILLY','LILLY'],NVO:['NOVO NORDISK'],MRNA:['MODERNA'],BNTX:['BIONTECH'],PFE:['PFIZER'],MRK:['MERCK'],ABBV:['ABBVIE'],JNJ:['JOHNSON & JOHNSON'],AZN:['ASTRAZENECA'],GSK:['GLAXOSMITHKLINE'],REGN:['REGENERON'],VRTX:['VERTEX PHARMACEUTICALS'],BIIB:['BIOGEN'],AMGN:['AMGEN'],GILD:['GILEAD SCIENCES'],SMMT:['SUMMIT THERAPEUTICS'],PCVX:['VAXCYTE'],VKTX:['VIKING THERAPEUTICS'],RXRX:['RECURSION PHARMACEUTICALS'],TEM:['TEMPUS AI'],HIMS:['HIMS & HERS'],CRSP:['CRISPR THERAPEUTICS'],NTLA:['INTELLIA'],BEAM:['BEAM THERAPEUTICS'],EDIT:['EDITAS MEDICINE'],IONS:['IONIS PHARMACEUTICALS'],ALNY:['ALNYLAM'],INCY:['INCYTE'],EXAS:['EXACT SCIENCES'],BMRN:['BIOMARIN'],HALO:['HALOZYME'],CYTK:['CYTOKINETICS'],ARWR:['ARROWHEAD PHARMACEUTICALS'],TEVA:['TEVA PHARMACEUTICAL'],NVS:['NOVARTIS'],SNY:['SANOFI'],BAYRY:['BAYER'],
+ PANW:['PALO ALTO NETWORKS'],CRWD:['CROWDSTRIKE'],DDOG:['DATADOG'],NET:['CLOUDFLARE'],SNOW:['SNOWFLAKE'],ZS:['ZSCALER'],FTNT:['FORTINET'],AI:['C3.AI','C3 AI'],PATH:['UIPATH'],SOUN:['SOUNDHOUND AI'],APP:['APPLOVIN'],ADSK:['AUTODESK'],ANSS:['ANSYS'],DELL:['DELL TECHNOLOGIES'],BA:['BOEING'],GE:['GE AEROSPACE','GENERAL ELECTRIC'],CAT:['CATERPILLAR'],CVS:['CVS HEALTH'],UNH:['UNITEDHEALTH'],JPM:['JPMORGAN'],GS:['GOLDMAN SACHS'],BAC:['BANK OF AMERICA'],V:['VISA'],MA:['MASTERCARD'],PYPL:['PAYPAL'],AFRM:['AFFIRM'],SOFI:['SOFI TECHNOLOGIES'],CAVA:['CAVA GROUP'],COST:['COSTCO'],WMT:['WALMART'],TGT:['TARGET'],KO:['COCA-COLA'],PEP:['PEPSICO']
+};
+function mappedPublicTickers(text){
+ const t=String(text||'').toUpperCase(),out=[];
+ for(const [ticker,names] of Object.entries(PUBLIC_COMPANY_ALIASES)){
+  if(names.some(name=>t.includes(name)))out.push(ticker);
+ }
+ return out;
+}
+function trackedTicker(code){return symbols.some(v=>String(v).toUpperCase()===String(code).toUpperCase());}
+
 let premarketExtras=JSON.parse(localStorage.getItem('si_premarket_symbols')||'[]');
 let premarketBusy=false;
 function getPremarketSymbols(){return [...new Set([...symbols,...premarketExtras])];}
@@ -312,10 +326,11 @@ function candidateSymbols(a){
   const code=part.replace(/^(NASDAQ|NYSE|AMEX|NYSEAMERICAN):/,'').trim();
   if(/^[A-Z][A-Z0-9.-]{0,7}$/.test(code))found.add(code);
  });
- const title=String(a.headline||'').toUpperCase();
- for(const m of title.matchAll(/\b(?:NASDAQ|NYSE|AMEX|NYSEAMERICAN)\s*[:\-]\s*([A-Z][A-Z0-9.-]{0,7})\b/g))found.add(m[1]);
- for(const m of title.matchAll(/\$([A-Z]{1,5})\b/g))found.add(m[1]);
- return [...found].filter(code=>!symbols.map(x=>String(x).toUpperCase()).includes(code));
+ const text=String((a.headline||'')+' '+(a.summary||'')+' '+(a.company||'')).toUpperCase();
+ for(const m of text.matchAll(/\b(?:NASDAQ|NYSE|AMEX|NYSEAMERICAN)\s*[:\-]\s*([A-Z][A-Z0-9.-]{0,7})\b/g))found.add(m[1]);
+ for(const m of text.matchAll(/\$([A-Z]{1,5})\b/g))found.add(m[1]);
+ mappedPublicTickers(text).forEach(x=>found.add(x));
+ return [...found].filter(code=>!trackedTicker(code));
 }
 function newsStockCode(a){
  return candidateSymbols(a).join(', ')||'לא זוהה סימול ציבורי';
@@ -490,7 +505,8 @@ function eventCandidateTicker(x){
  const found=new Set();
  for(const m of raw.matchAll(/\b(?:NASDAQ|NYSE|AMEX|NYSEAMERICAN)\s*[:\-]\s*([A-Z][A-Z0-9.-]{0,7})\b/g))found.add(m[1]);
  for(const m of raw.matchAll(/\$([A-Z]{1,5})\b/g))found.add(m[1]);
- return [...found].filter(code=>!symbols.map(v=>String(v).toUpperCase()).includes(code));
+ mappedPublicTickers(raw).forEach(x=>found.add(x));
+ return [...found].filter(code=>!trackedTicker(code));
 }
 function eventStockCode(x){
  return eventCandidateTicker(x).join(', ')||'לא זוהה סימול ציבורי';
@@ -577,11 +593,11 @@ async function scanEvents(){
     if(!title||!a.url||!cl.relevant)continue;
     const published=Number(a.datetime||0);
     if(!published||published<Math.floor((now.getTime()-7*86400000)/1000)||published>Math.floor((now.getTime()+86400000)/1000))continue;
-    const eventDate=upcomingEventDate(combined,now,horizon);if(!eventDate)continue;
+    const eventDate=upcomingEventDate(combined,now,horizon);
     const tickers=eventCandidateTicker({title,explanation:summary,summaryHe:summary, symbol:a.related||''});
     if(!tickers.length)continue;
     const k='url:'+a.url;if(seen.has(k))continue;seen.add(k);
-    events.push({sortDate:eventDate.getTime(),category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||result.label||'מקור חדשות',date:'מועד האירוע: '+eventDate.toLocaleDateString('he-IL'),symbol:tickers[0],url:a.url,explanation:summary||'נמצאה התייחסות למועד עתידי בכותרת או בתקציר. יש לוודא את הפרטים במקור המקורי.'});
+    events.push({sortDate:eventDate?eventDate.getTime():published*1000,category:cl.category,categoryLabel:eventCategoryLabel(cl.category),impact:cl.impact,impactText:eventImpactLabel(cl)+' לפי מילות מפתח בלבד; לא תחזית לתנועת המניה.',title,source:a.source||result.label||'מקור חדשות',date:eventDate?'מועד האירוע: '+eventDate.toLocaleDateString('he-IL'):'דיווח שפורסם לאחרונה • מועד אירוע עתידי לא אומת',symbol:tickers[0],url:a.url,explanation:summary||'נמצאה כתבה רלוונטית; המקור לא סיפק תקציר. יש לפתוח את הדיווח המקורי ולוודא את הפרטים.'});
    }
   }
  }
@@ -590,7 +606,7 @@ async function scanEvents(){
  renderEvents();
  if(eventCache.length){$('eventStatus').textContent='נמצאו '+eventCache.length+' אירועים בחברות שאינן בתיק. מתרגם תקצירים לעברית…';await translateEventCards(eventCache);}
  const failed=results.filter(x=>x.error);
- $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' אירועים מתוזמנים בחברות שאינן בתיק ל-48 השעות הקרובות • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע אירועים מאומתים עם תאריך ברור וסימול מניה ציבורית שאינה בתיק ב-48 השעות הקרובות.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
+ $('eventStatus').textContent=eventCache.length?'נמצאו '+eventCache.length+' דיווחים ואירועים בחברות שאינן בתיק • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+(failed.length?' • '+failed.length+' מקורות לא הגיבו':''):'לא נמצאו כרגע דיווחים מתאימים. ייתכן שהמקורות לא זמינים או שלא החזירו פריטים שעברו את הסינון.'+(failed.length?' '+failed.length+' מקורות לא הגיבו.':'');
  btn.disabled=false;btn.textContent='סרוק שוב ↻';
 }
 
