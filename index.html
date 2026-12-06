@@ -81,7 +81,14 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1p
 <footer><span>מידע לצורכי מחקר בלבד — לא המלצת השקעה. נתוני שוק עשויים להיות מושהים או לא זמינים.</span></footer>
 <script> 
 const DEFAULTS=['AMZN','MSFT','LLY','NVO','TEVA','NVDA','SMMT','PCVX'];
-let symbols=JSON.parse(localStorage.getItem('si_symbols')||'null')||DEFAULTS;
+function loadSavedSymbols(){
+ try{
+  const saved=JSON.parse(localStorage.getItem('si_symbols')||'null');
+  if(Array.isArray(saved))return [...new Set(saved.map(v=>String(v).trim().toUpperCase()).filter(v=>/^[A-Z][A-Z0-9.-]{0,7}$/.test(v)))];
+ }catch(e){}
+ return DEFAULTS.slice();
+}
+let symbols=loadSavedSymbols();
 const $=id=>document.getElementById(id);
 const key=()=>localStorage.getItem('si_finnhub_key')||'';
 const RADAR_UNIVERSE=['AAPL','NVDA','AMZN','MSFT','META','GOOGL','AVGO','TSLA','AMD','NFLX','PLTR','MU','ARM','INTC','QCOM','AMAT','LRCX','KLAC','MRVL','PANW','CRWD','DDOG','NET','SNOW','HOOD','COIN','MSTR','IONQ','QBTS','RGTI','MRNA','BNTX','VKTX','RXRX','TEM','HIMS','SOFI','AFRM','APP','ASTS','CAVA','SMCI','ADBE','CSCO','AMGN','SMMT','PCVX'];
@@ -166,7 +173,7 @@ function addPremarketSymbol(){
 }
 
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='watch')refreshQuotes();if(b.dataset.tab==='premarket'){renderPremarketEmpty();refreshPremarket();}if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();if(b.dataset.tab==='news'&&!newsLoaded)loadNews();if(b.dataset.tab==='events'&&!eventCache.length)scanEvents();}));
-function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();renderPremarketEmpty();}
+function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();renderPremarketEmpty();if(key())refreshQuotes();}
 function renderEmpty(){
  $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
  $('watchlist').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{symbols=symbols.filter(x=>x!==b.dataset.remove);saveSymbols();});
@@ -660,7 +667,7 @@ $('addSymbol').onclick=()=>{const s=$('newSymbol').value.trim().toUpperCase().re
 $('refreshPremarket').onclick=refreshPremarket;$('addPremarketSymbol').onclick=addPremarketSymbol;$('newPremarketSymbol').addEventListener('keydown',e=>{if(e.key==='Enter')addPremarketSymbol();});
 $('refresh').onclick=refreshQuotes;$('scanNow').onclick=scanMomentum;$('loadNews').onclick=loadNews;$('scanEvents').onclick=scanEvents;$('eventFilter').onchange=renderEvents;$('loadTrials').onclick=loadTrials;$('trialSearch').onclick=loadTrials;$('trialQuery').addEventListener('keydown',e=>{if(e.key==='Enter')loadTrials();});
 $('saveKey').onclick=()=>{const v=$('apiKey').value.trim();if(v){localStorage.setItem('si_finnhub_key',v);$('apiKey').value='';$('keyStatus').textContent='המפתח נשמר במכשיר זה.';refreshQuotes();}};
-$('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';};
+$('clearKey').onclick=()=>{localStorage.removeItem('si_finnhub_key');$('keyStatus').textContent='המפתח נמחק.';refreshQuotes();};
 if(key())$('keyStatus').textContent='קיים מפתח שמור במכשיר זה.';
 renderEmpty();
 if(key())refreshQuotes();
