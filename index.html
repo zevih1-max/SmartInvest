@@ -386,6 +386,7 @@ async function loadNews(){
    const cls=eventClassify((a.headline||'')+' '+(a.summary||''));
    if(!cls.relevant)continue;
    a.candidateTickers=tickers;
+   a.related=tickers.join(',');
    a.datetime=ts;
    a.assessment=newsOpportunityAssessment(a);
    candidates.push(a);
@@ -421,7 +422,7 @@ function eventClassify(text){
  const clinical=/clinical trial|phase [123]|phase [i123]|topline|primary endpoint|efficacy|safety data|patient enrollment|study results|trial results|clinical data|randomized|biotech|biopharma|therapeutic|vaccine|drug candidate|trial/.test(t);
  const fda=/fda |fda-|food and drug|approved|approval|clearance|regulatory|nda |bla |pdufa|fast track|breakthrough therapy|orphan drug/.test(t);
  const tech=/artificial intelligence|\bai\b|semiconductor|chip|quantum|robotics|data center|model release|technology breakthrough|patent|software platform/.test(t);
- const business=/acquisition|acquire|merger|partnership|collaboration|license agreement|licensing|contract|supply agreement|strategic deal|investment| миллиард|billion|million/.test(t);
+ const business=/acquisition|acquire|merger|partnership|collaboration|license agreement|licensing|contract|supply agreement|strategic deal|investment|billion|million|earnings|revenue|profit|loss|guidance|forecast|quarterly results|financial results|beats estimates|raises guidance|record revenue/.test(t);
  let category=clinical?'clinical':fda?'fda':tech?'tech':business?'business':'other';
  const negative=/failed|missed primary|did not meet|halted|terminated|suspended|safety concern|adverse|recall|rejected|complete response letter|layoff|downgrade/.test(t);
  const positive=/met primary|positive topline|positive results|approved|approval|cleared|breakthrough|successful|demonstrated efficacy|first patient dosed|results support/.test(t);
