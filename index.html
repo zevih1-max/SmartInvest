@@ -316,20 +316,31 @@ function newsStockCode(a){
  }
  return 'לא זוהה קוד';
 }
+function companySearchName(sym){
+ return ({AMZN:'Amazon',MSFT:'Microsoft',LLY:'Eli Lilly',NVO:'Novo Nordisk',TEVA:'Teva Pharmaceuticals',NVDA:'Nvidia',SMMT:'Summit Therapeutics',PCVX:'Vaxcyte'})[sym]||sym;
+}
 async function loadNews(){
  const box=$('newsList'),btn=$('loadNews'),token=key();
- box.innerHTML='<div class="empty">מחפש חדשות ב-Finnhub ובמקורות אינטרנט פתוחים…</div>';
+ box.innerHTML='<div class="empty">מחפש חדשות מכל מניות המעקב וממקורות פתוחים…</div>';
  btn.disabled=true;btn.textContent='טוען…';
  const now=new Date(),to=now.toISOString().slice(0,10),from=new Date(now.getTime()-7*86400000).toISOString().slice(0,10);
- const selected=[...new Set(symbols)].slice(0,8),requests=[];
- if(token)requests.push(
-  {label:'חדשות שוק כלליות',kind:'finnhub',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(token)},
-  {label:'מיזוגים ורכישות',kind:'finnhub',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(token)},
-  ...selected.map(sym=>({label:'חדשות '+sym,kind:'finnhub',url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to+'&token='+encodeURIComponent(token)}))
+ const selected=[...new Set(symbols)],requests=[];
+ if(token){
+  requests.push(
+   {label:'חדשות שוק כלליות',kind:'finnhub',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(token)},
+   {label:'מיזוגים ורכישות',kind:'finnhub',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(token)}
+  );
+  selected.forEach(sym=>requests.push({label:'חדשות '+sym,kind:'finnhub',symbol:sym,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(sym)+'&from='+from+'&to='+to+'&token='+encodeURIComponent(token)}));
+ }
+ const gdeltBase='https://api.gdeltproject.org/api/v2/doc/doc?mode=ArtList&format=json&maxrecords=15&sort=DateDesc&timespan=7d&query=';
+ selected.forEach(sym=>{
+  const name=companySearchName(sym);
+  requests.push({label:'רשת פתוחה – '+sym,kind:'gdelt',symbol:sym,url:gdeltBase+encodeURIComponent('"'+name+'"')});
+ });
+ requests.push(
+  {label:'רשת פתוחה – רפואה ו-FDA',kind:'gdelt',url:gdeltBase+encodeURIComponent('("FDA" OR "clinical trial" OR "Phase 3" OR biotech OR biopharma)')},
+  {label:'רשת פתוחה – טכנולוגיה ו-AI',kind:'gdelt',url:gdeltBase+encodeURIComponent('(semiconductor OR quantum OR "artificial intelligence" OR "data center")')}
  );
- const gdeltBase='https://api.gdeltproject.org/api/v2/doc/doc?mode=ArtList&format=json&maxrecords=50&sort=DateDesc&timespan=7d&query=';
- if(selected.length)requests.push({label:'אינטרנט פתוח – מניות במעקב',kind:'gdelt',url:gdeltBase+encodeURIComponent('('+selected.map(s=>'"'+s+'"').join(' OR ')+')')});
- requests.push({label:'אינטרנט פתוח – ביוטק, FDA וטכנולוגיה',kind:'gdelt',url:gdeltBase+encodeURIComponent('("FDA" OR "clinical trial" OR "Phase 3" OR semiconductor OR quantum OR "artificial intelligence")')});
  const results=await Promise.all(requests.map(async item=>{
   try{
    const r=await fetch(item.url,{cache:'no-store'}),raw=await r.text();
@@ -337,18 +348,31 @@ async function loadNews(){
    let data;try{data=JSON.parse(raw);}catch(e){return {label:item.label,error:'תשובה אינה JSON תקין'};}
    if(item.kind==='gdelt'){
     const mapped=(Array.isArray(data.articles)?data.articles:[]).map(a=>{
-     const stamp=String(a.seendate||'').match(new RegExp('^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$'));
+     const stamp=String(a.seendate||'').match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
      const datetime=stamp?Math.floor(Date.UTC(+stamp[1],+stamp[2]-1,+stamp[3],+stamp[4],+stamp[5],+stamp[6])/1000):0;
-     return {headline:a.title||'',summary:'',url:a.url||'',datetime,source:'אינטרנט פתוח · '+(a.domain||'GDELT'),related:''};
+     return {headline:a.title||'',summary:'',url:a.url||'',datetime,source:'רשת פתוחה · '+(a.domain||'GDELT'),related:item.symbol||''};
     });
     return {label:item.label,items:mapped};
    }
    if(!Array.isArray(data))return {label:item.label,error:'מבנה תשובה לא צפוי'};
-   return {label:item.label,items:data};
+   return {label:item.label,items:data.map(a=>({...a,related:item.symbol||a.related||''}))};
   }catch(e){return {label:item.label,error:(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'שגיאת רשת / CORS')};}
  }));
  const all=results.flatMap(x=>x.items||[]),nowSec=Math.floor(Date.now()/1000),cutoff=nowSec-7*86400,seen=new Set();
- const items=all.filter(a=>{const ts=Number(a.datetime);if(!a.headline||!a.url||!Number.isFinite(ts)||ts<cutoff||ts>nowSec+86400)return false;const k=a.url||a.id;if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>Number(b.datetime)-Number(a.datetime)).slice(0,20);
+ const valid=all.filter(a=>{
+  const ts=Number(a.datetime);if(!a.headline||!a.url||!Number.isFinite(ts)||ts<cutoff||ts>nowSec+86400)return false;
+  const k=a.url||a.id;if(seen.has(k))return false;seen.add(k);return true;
+ }).sort((a,b)=>Number(b.datetime)-Number(a.datetime));
+ // חלוקה מאוזנת: תחילה עד 3 כתבות לכל מניה במעקב, ורק אחר כך חדשות כלליות.
+ const chosen=[],used=new Set();
+ selected.forEach(sym=>{
+  valid.filter(a=>String(a.related||'').toUpperCase()===sym).slice(0,3).forEach(a=>{if(!used.has(a.url)){chosen.push(a);used.add(a.url);}});
+ });
+ valid.filter(a=>!a.related||!selected.includes(String(a.related).toUpperCase())).forEach(a=>{
+  if(chosen.length<30&&!used.has(a.url)){chosen.push(a);used.add(a.url);}
+ });
+ valid.filter(a=>!used.has(a.url)).forEach(a=>{if(chosen.length<30){chosen.push(a);used.add(a.url);}});
+ const items=chosen.sort((a,b)=>Number(b.datetime)-Number(a.datetime));
  if(items.length){
   box.innerHTML=items.map((a,i)=>{
    const date=a.datetime?new Date(a.datetime*1000).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'תאריך לא צוין';
@@ -356,10 +380,11 @@ async function loadNews(){
    return '<div class="card news-card" id="news-card-'+i+'"><div class="news-title">'+esc(a.headline)+'</div><div class="news-meta">'+esc(a.source||'Finnhub')+' • '+date+related+'</div><div class="explain" id="news-summary-'+i+'"><b>תקציר בעברית:</b> '+(a.summary?'מתרגם את פרטי הכתבה…':'לא התקבל תקציר מהמקור; הכותרת היא המידע הזמין.')+'</div><div class="explain" id="news-why-'+i+'"><b>למה זה חשוב?</b> מנתח את הנושא…</div><div class="explain"><strong>קוד המניה:</strong> <span class="tag">'+esc(newsStockCode(a))+'</span></div><div style="margin-top:10px"><a class="secondary" href="'+esc(a.url)+'" target="_blank" rel="noopener" style="display:inline-block;padding:8px 12px;border-radius:10px;text-decoration:none">לכתבה המלאה ↗</a></div></div>';
   }).join('');
   newsLoaded=true;
-  const openCount=items.filter(a=>String(a.source||'').startsWith('אינטרנט פתוח')).length;
-  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • '+openCount+' ממקורות אינטרנט פתוחים • '+(token?'כולל Finnhub':'ללא מפתח Finnhub')+' • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
+  const openCount=items.filter(a=>String(a.source||'').startsWith('רשת פתוחה')).length;
+  const coverage=selected.map(sym=>sym+': '+items.filter(a=>String(a.related||'').toUpperCase()===sym).length).join(' • ');
+  box.insertAdjacentHTML('afterbegin','<div class="status">נמצאו '+items.length+' כתבות • '+openCount+' ממקורות רשת פתוחה • כיסוי לפי מניה: '+esc(coverage)+' • עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</div>');
   let cursor=0;
-  const workers=Array.from({length:3},async()=>{while(cursor<items.length){const i=cursor++,a=items[i],summaryEl=$('news-summary-'+i),whyEl=$('news-why-'+i);const translated=a.summary?await translateNewsText((a.summary||a.headline).slice(0,420)):'המקור הפתוח סיפק כותרת בלבד ולא תקציר מלא. יש לפתוח את הכתבה כדי לקרוא את הפרטים.';if(summaryEl)summaryEl.innerHTML='<b>תקציר בעברית:</b> '+esc(translated);if(whyEl)whyEl.innerHTML='<b>למה זה חשוב?</b> '+esc(explainNewsImportance(a));}});
+  const workers=Array.from({length:3},async()=>{while(cursor<items.length){const i=cursor++,a=items[i],summaryEl=$('news-summary-'+i),whyEl=$('news-why-'+i);const translated=a.summary?await translateNewsText((a.summary||a.headline).slice(0,420)):'המקור סיפק כותרת בלבד ולא תקציר מלא. יש לפתוח את הכתבה כדי לקרוא את הפרטים.';if(summaryEl)summaryEl.innerHTML='<b>תקציר בעברית:</b> '+esc(translated);if(whyEl)whyEl.innerHTML='<b>למה זה חשוב?</b> '+esc(explainNewsImportance(a));}});
   await Promise.all(workers);
   const failed=results.filter(x=>x.error);
   if(failed.length)box.insertAdjacentHTML('beforeend','<div class="empty">חלק ממקורות המידע לא הגיבו: '+esc(failed.map(x=>x.label+': '+x.error).join(' | '))+'</div>');
@@ -437,11 +462,14 @@ async function translateEventCards(items){
  renderEvents();
 }
 function eventStockCode(x){
- const text=((x.title||'')+' '+(x.explanation||'')+' '+(x.summaryHe||'')).toUpperCase();
- if(/\\bANTHROPIC\\b/.test(text))return 'ANT';
- const known=Array.isArray(symbols)?symbols:[];
- for(const s of known){const code=String(s||'').toUpperCase();if(code&&new RegExp('(^|[^A-Z0-9])'+code.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\function renderEvents(){')+'([^A-Z0-9]|$)').test(text))return code;}
- const explicit=String(x.symbol||'').toUpperCase().match(/[A-Z][A-Z0-9.-]{0,7}/);
+ const raw=((x.title||'')+' '+(x.explanation||'')+' '+(x.summaryHe||'')).toUpperCase();
+ if(/\bANTHROPIC\b/.test(raw))return 'ANT';
+ const normalized=' '+raw.replace(/[^A-Z0-9.-]+/g,' ')+' ';
+ for(const value of (Array.isArray(symbols)?symbols:[])){
+  const code=String(value||'').toUpperCase();
+  if(code&&normalized.includes(' '+code+' '))return code;
+ }
+ const explicit=String(x.symbol||'').toUpperCase().match(/^[A-Z][A-Z0-9.-]{0,7}$/);
  return explicit?explicit[0]:'לא זוהה קוד';
 }
 function renderEvents(){
@@ -490,6 +518,32 @@ async function scanEvents(){
   ];
   pending.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
  }
+ if(key()){
+  const syms=[...new Set(symbols)];
+  const urls=[
+   {label:'חדשות שוק',url:'https://finnhub.io/api/v1/news?category=general&token='+encodeURIComponent(key())},
+   {label:'עסקאות',url:'https://finnhub.io/api/v1/news?category=merger&token='+encodeURIComponent(key())},
+   ...syms.map(symbol=>({label:symbol,url:'https://finnhub.io/api/v1/company-news?symbol='+encodeURIComponent(symbol)+'&from='+from+'&to='+new Date(now.getTime()).toISOString().slice(0,10)+'&token='+encodeURIComponent(key()),symbol}))
+  ];
+  pending.push(...urls.map(async item=>{try{const r=await fetch(item.url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return {type:'news',label:item.label,symbol:item.symbol||'',items:await r.json()};}catch(e){return {type:'news',label:item.label,error:String(e)};}}));
+ }
+ const gdeltBase='https://api.gdeltproject.org/api/v2/doc/doc?mode=ArtList&format=json&maxrecords=20&sort=DateDesc&timespan=7d&query=';
+ const eventTerms='(FDA OR "clinical trial" OR "Phase 2" OR "Phase 3" OR results OR decision OR conference OR presentation OR launch OR earnings OR approval)';
+ const eventQueries=[...new Set(symbols)].map(symbol=>({label:'אירועי רשת פתוחה – '+symbol,symbol,query:'"'+companySearchName(symbol)+'" '+eventTerms}));
+ eventQueries.push({label:'אירועים רפואיים וטכנולוגיים ברשת',symbol:'',query:eventTerms});
+ pending.push(...eventQueries.map(async item=>{
+  try{
+   const r=await fetch(gdeltBase+encodeURIComponent(item.query),{cache:'no-store'}),raw=await r.text();
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const data=JSON.parse(raw);
+   const items=(Array.isArray(data.articles)?data.articles:[]).map(a=>{
+    const m=String(a.seendate||'').match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+    const datetime=m?Math.floor(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000):0;
+    return {headline:a.title||'',summary:'',url:a.url||'',datetime,source:'רשת פתוחה · '+(a.domain||'GDELT'),related:item.symbol};
+   });
+   return {type:'news',label:item.label,symbol:item.symbol,items};
+  }catch(e){return {type:'news',label:item.label,error:String(e)};}
+ }));
  const results=await Promise.all(pending),seen=new Set(),events=[];
  for(const result of results){
   if(result.type==='trials'){
