@@ -110,6 +110,94 @@ const NASDAQ_MICS=new Set(['XNAS','XNGS','XNMS','XNCM']);
 let radarSocket=null,radarSymbols=[],radarTrades=new Map(),radarLastRender=0,radarReconnectTimer=null,radarLoading=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let newsLoaded=false;
+let premarketExtras=readStoredArray('si_premarket_symbols',[]).filter(x=>typeof x==='string'&&/^[A-Z][A-Z0-9.-]{0,7}$/i.test(x));
+let premarketBusy=false;
+function getPremarketSymbols(){return [...new Set([...symbols,...premarketExtras])];}
+function savePremarketExtras(){localStorage.setItem('si_premarket_symbols',JSON.stringify(premarketExtras));renderPremarketEmpty();}
+function renderPremarketEmpty(){
+ const list=$('premarketList');if(!list)return;
+ const all=getPremarketSymbols();
+ list.innerHTML=all.length?all.map(s=>'<div class="card" id="pm-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לבדיקה</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="news-meta" data-pm-meta></div>'+(premarketExtras.includes(s)?'<div class="actions"><button class="secondary" data-pm-remove="'+esc(s)+'">הסר מרשימת טרום מסחר</button></div>':'<div class="news-meta">מניה מהתיק שלך</div>')+'</div>').join(''):'<div class="empty">אין מניות למעקב כרגע.</div>';
+ list.querySelectorAll('[data-pm-remove]').forEach(b=>b.onclick=()=>{premarketExtras=premarketExtras.filter(x=>x!==b.dataset.pmRemove);savePremarketExtras();});
+}
+function getNySession(){
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+ const v=Object.fromEntries(parts.map(x=>[x.type,x.value])),mins=Number(v.hour)*60+Number(v.minute);
+ return {weekday:v.weekday,mins,pre:['Sat','Sun'].includes(v.weekday)?false:mins>=240&&mins<570};
+}
+async function refreshPremarket(){
+ if(premarketBusy)return;
+ if(!key()){$('premarketStatus').textContent='יש להזין מפתח Finnhub בהגדרות כדי לבדוק מחירים.';renderPremarketEmpty();return;}
+ premarketBusy=true;$('refreshPremarket').disabled=true;
+ const all=getPremarketSymbols();renderPremarketEmpty();
+ $('premarketStatus').textContent='בודק '+all.length+' מניות מול Finnhub…';
+ const session=getNySession();let fresh=0,missing=0;
+ for(const sym of all){
+  const card=$('pm-'+sym);if(!card)continue;
+  try{
+   const response=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(sym)+'&token='+encodeURIComponent(key()),{cache:'no-store'});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   const q=await response.json(),stamp=Number(q.t||0),age=stamp?Date.now()/1000-stamp:Infinity;
+   const hasQuote=Number.isFinite(Number(q.c))&&Number(q.c)>0&&Number(q.pc)>0;
+   const isFresh=hasQuote&&age>=-60&&age<=20*60;
+   const company=card.querySelector('.company'),price=card.querySelector('.price'),change=card.querySelector('.change'),meta=card.querySelector('[data-pm-meta]');
+   if(session.pre&&isFresh){
+    const pct=(Number(q.c)/Number(q.pc)-1)*100;
+    company.textContent='מחיר אחרון שדווח • '+new Date(stamp*1000).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+    price.textContent=Number(q.c).toFixed(2);
+    change.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'% לעומת הסגירה';
+    change.className='change '+(pct>0?'up':pct<0?'down':'neutral');
+    meta.textContent='עדכון טרי לפי חותמת הזמן של Finnhub. זמינות טרום מסחר תלויה במניה ובתוכנית החשבון.';
+    fresh++;
+   }else{
+    company.textContent=session.pre?'אין נתון טרום מסחר עדכני':'טרום המסחר אינו פעיל כרגע';
+    price.textContent='—';change.textContent='—';change.className='change neutral';
+    meta.textContent=hasQuote?'הציטוט האחרון אינו עדכני מספיק או אינו משקף טרום מסחר.':'Finnhub לא החזיר ציטוט זמין למניה זו.';
+    missing++;
+   }
+  }catch(e){
+   const company=card.querySelector('.company'),price=card.querySelector('.price'),change=card.querySelector('.change'),meta=card.querySelector('[data-pm-meta]');
+   company.textContent='נתון לא זמין';price.textContent='—';change.textContent='—';change.className='change neutral';meta.textContent='שגיאת קבלת נתונים מ-Finnhub.';
+   missing++;
+  }
+ }
+ const label=session.pre?'חלון טרום המסחר פתוח לפי שעון ניו יורק':'מחוץ לחלון טרום המסחר לפי שעון ניו יורק';
+ $('premarketStatus').textContent=label+' • '+fresh+' מניות עם ציטוט טרי • '+missing+' ללא נתון טרום מסחר מאומת • '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+ premarketBusy=false;$('refreshPremarket').disabled=false;
+}
+function addPremarketSymbol(){
+ const s=$('newPremarketSymbol').value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g,'');
+ if(!s){return;}
+ if(!symbols.includes(s)&&!premarketExtras.includes(s))premarketExtras.push(s);
+ $('newPremarketSymbol').value='';savePremarketExtras();
+ if($('premarket').classList.contains('active'))refreshPremarket();
+}
+
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='premarket'){renderPremarketEmpty();refreshPremarket();}if(b.dataset.tab==='radar'){if(key())scanMomentum();}else stopRadarStream();if(b.dataset.tab==='news'&&!newsLoaded)loadNews();if(b.dataset.tab==='events'&&!eventCache.length)scanEvents();}));
+function saveSymbols(){localStorage.setItem('si_symbols',JSON.stringify(symbols));renderEmpty();renderPremarketEmpty();}
+function renderEmpty(){
+ $('watchlist').innerHTML=symbols.map(s=>'<div class="card" id="card-'+esc(s)+'"><div class="row"><div><div class="symbol">'+esc(s)+'</div><div class="company">ממתין לנתוני מחיר</div></div><div><div class="price neutral">—</div><div class="change neutral">—</div></div></div><div class="actions"><button class="secondary" data-remove="'+esc(s)+'">הסר</button></div></div>').join('');
+ $('watchlist').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{symbols=symbols.filter(x=>x!==b.dataset.remove);saveSymbols();});
+ $('radarList').innerHTML='<div class="empty">מניות במעקב: '+symbols.map(esc).join(' · ')+'</div>';
+}
+async function refreshQuotes(){
+ if(!key()){$('quoteStatus').textContent='כדי לטעון מחירים, יש להזין מפתח Finnhub בהגדרות.';return;}
+ $('marketState').textContent='● מעדכן';$('quoteStatus').textContent='מתחבר למקור הנתונים…';
+ for(const s of symbols){
+  const el=$('card-'+s);if(!el)continue;
+  try{
+   const r=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(s)+'&token='+encodeURIComponent(key()));
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const q=await r.json();if(!q||!q.c)throw Error('אין נתון');
+   const pct=q.pc?((q.c-q.pc)/q.pc*100):0;
+   el.querySelector('.company').textContent='מחיר אחרון • '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+   el.querySelector('.price').textContent=Number(q.c).toFixed(2);
+   const ch=el.querySelector('.change');ch.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';ch.className='change '+(pct>0?'up':pct<0?'down':'neutral');
+  }catch(e){el.querySelector('.company').textContent='נתון לא זמין כרגע';}
+ }
+ $('marketState').textContent='● עדכון הושלם';$('quoteStatus').textContent='העדכון הסתיים. זמינות הנתונים תלויה בתוכנית Finnhub ובשעות המסחר.';
+}
+
 async function getRadarSymbols(){
  const r=await fetch('https://finnhub.io/api/v1/stock/symbol?exchange=US&token='+encodeURIComponent(key()),{cache:'no-store'});
  if(!r.ok)throw Error('טעינת רשימת מניות Nasdaq נכשלה (HTTP '+r.status+').');
